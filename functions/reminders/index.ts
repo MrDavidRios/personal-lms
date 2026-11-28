@@ -1,7 +1,8 @@
 import { Pool, type PoolClient } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import { parseTriggerDelivery } from "@neon/functions/triggers";
-import { APNsClient, isTokenDead, type APNsEnvironment } from "./apns";
+import { APNsClient, isTokenDead } from "./apns";
+import { APNsEnvironment } from "../types";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);

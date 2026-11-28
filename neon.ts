@@ -4,6 +4,8 @@ export default defineConfig({
   // Declare your Neon services here
   auth: false,
   functions: {
+    registerdevice: { name: "Register device", source: "./functions/register-device/index.ts" },
+    users: { name: "Users", source: "./functions/users/index.ts" },
     reminders: {
       name: "Reminder dispatcher",
       source: "./functions/reminders/index.ts",
