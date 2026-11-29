@@ -4,7 +4,12 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  title: ReactNode;
+  title?: ReactNode;
+  // Editable title rendered in the header instead of plain text. Interactive
+  // content cannot live inside the header button, so supplying this swaps the
+  // whole row for a div with the chevron as its own toggle button.
+  titleField?: ReactNode;
+  toggleLabel?: string;
   meta?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
@@ -15,10 +20,19 @@ type Props = {
   contentClassName?: string;
 };
 
+const chevron = (open: boolean) => (
+  <ChevronRight
+    aria-hidden="true"
+    className={cn("size-4 shrink-0 transition-transform duration-200", open && "rotate-90")}
+  />
+);
+
 // Shared disclosure card: one chevron-left header, an optional trailing meta
 // chip and action, and a quiet hover state that makes the whole row feel clickable.
 export function CollapsibleCard({
   title,
+  titleField,
+  toggleLabel,
   meta,
   description,
   action,
@@ -41,21 +55,46 @@ export function CollapsibleCard({
   return (
     <Card className="gap-0 py-0">
       <div className="flex items-center gap-1 pr-2 transition-colors hover:bg-muted/40">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={open ? contentId : undefined}
-          onClick={toggle}
-          className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-left font-medium"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className={cn("size-4 shrink-0 transition-transform duration-200", open && "rotate-90")}
-          />
-          <span className="truncate">{title}</span>
-          {meta}
-        </button>
-        {action}
+        {titleField === undefined ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={open ? contentId : undefined}
+            onClick={toggle}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-4 py-3 text-left font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            {chevron(open)}
+            <span className="truncate">{title}</span>
+            {meta}
+          </button>
+        ) : (
+          // One control for the whole bar. It sits under the row and the title
+          // column is lifted above it, so clicking anywhere but the title
+          // toggles, and the bar is a single stop for keyboard and screen readers.
+          <div className="relative flex min-w-0 flex-1 items-center gap-1 pr-2">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={open ? contentId : undefined}
+              aria-label={toggleLabel ?? (open ? "Collapse section" : "Expand section")}
+              title={toggleLabel}
+              onClick={toggle}
+              className="absolute inset-0 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none ml-2 grid w-8 shrink-0 self-stretch place-items-center text-muted-foreground"
+            >
+              {chevron(open)}
+            </span>
+            {/* Only the field itself takes clicks; its padding falls through to the bar. */}
+            <div className="pointer-events-none relative flex min-w-0 items-center py-2">{titleField}</div>
+            <div className="pointer-events-none flex min-w-0 flex-1 items-center gap-2 py-2">{meta}</div>
+          </div>
+        )}
+        {/* Positioned so it paints over the bar control, without out-stacking
+            the sticky topic headings above it. */}
+        {action && <div className="relative shrink-0">{action}</div>}
       </div>
       {open && (
         <CardContent id={contentId} className={cn("flex flex-col gap-4 pt-2 pb-4", contentClassName)}>

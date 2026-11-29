@@ -19,7 +19,7 @@ test("a closed card renders no body", () => {
   expect(open).toContain('<input id="x"');
 });
 
-test("a collapsed assignment card renders no form controls", () => {
+test("a collapsed assignment card renders no body controls", () => {
   const props = {
     draft: { ...newDraft("homework", null), title: "Essay" },
     topics: [{ key: "t1", id: "topic-1", title: "Virtualization", position: 0 }],
@@ -32,10 +32,29 @@ test("a collapsed assignment card renders no form controls", () => {
   const closed = renderToStaticMarkup(createElement(AssignmentCard, { ...props, open: false }));
   const open = renderToStaticMarkup(createElement(AssignmentCard, { ...props, open: true }));
 
-  const controls = /<(input|select|textarea)\b/;
-  expect(closed).toContain("Essay");
-  expect(closed).not.toMatch(controls);
-  expect(open).toMatch(controls);
+  // The title is edited in the header, so it is present either way; everything
+  // else in the body must stay unmounted while the card is closed.
+  const bodyControls = /<(select|textarea)\b/;
+  expect(closed).toContain('aria-label="Assignment title"');
+  expect(closed).not.toMatch(bodyControls);
+  expect(open).toMatch(bodyControls);
+});
+
+test("an empty title shows the kind-specific placeholder", () => {
+  const props = {
+    draft: { ...newDraft("project", null), title: "   " },
+    topics: [],
+    readings: [],
+    onOpenChange: () => {},
+    onChange: () => {},
+    onRemove: () => {},
+  };
+
+  const html = renderToStaticMarkup(createElement(AssignmentCard, { ...props, open: false }));
+
+  expect(html).toContain('placeholder="Untitled project"');
+  expect(html).toContain('aria-label="Project title"');
+  expect(html).toContain('aria-label="Expand Untitled project"');
 });
 
 test("a card states whether it is new, edited, or unchanged", () => {
@@ -64,7 +83,7 @@ test("a card states whether it is new, edited, or unchanged", () => {
   expect(edited).not.toContain("New");
 });
 
-test("the status chip sits outside the truncating title", () => {
+test("the status chip follows the title in the header", () => {
   const props = {
     draft: { ...newDraft("homework", null), title: "A very long assignment title that overflows" },
     topics: [],
@@ -78,5 +97,30 @@ test("the status chip sits outside the truncating title", () => {
     createElement(AssignmentCard, { ...props, open: false, status: "new" }),
   );
 
-  expect(html).toMatch(/class="truncate">[^<]*<\/span><span[^>]*>New<\/span>/);
+  const title = html.indexOf('aria-label="Assignment title"');
+  const chip = html.indexOf(">New<");
+
+  expect(title).toBeGreaterThan(-1);
+  expect(chip).toBeGreaterThan(title);
+  // The chip follows the title field, inside the bar, so a long title can
+  // neither hide it nor swallow its clicks.
+  expect(html).toMatch(/aria-label="Assignment title"[^>]*\/><\/div><div[^>]*><span data-slot="badge"/);
+  // The bar is the only expand/collapse control; the chevron is decoration.
+  expect(html.match(/aria-label="Expand /g)).toHaveLength(1);
+});
+
+test("an editable title drops out of the body, leaving one title control", () => {
+  const props = {
+    draft: { ...newDraft("homework", null), title: "Essay" },
+    topics: [],
+    readings: [],
+    onOpenChange: () => {},
+    onChange: () => {},
+    onRemove: () => {},
+  };
+
+  const open = renderToStaticMarkup(createElement(AssignmentCard, { ...props, open: true }));
+
+  expect(open.match(/aria-label="Assignment title"/g)).toHaveLength(1);
+  expect(open).not.toContain(">Title</");
 });
