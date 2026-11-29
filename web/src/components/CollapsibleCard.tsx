@@ -16,6 +16,8 @@ type Props = {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   defaultOpen?: boolean | (() => boolean);
+  /** When false the card is a static panel: no toggle, no chevron, body always shown. */
+  collapsible?: boolean;
   children: ReactNode;
   contentClassName?: string;
 };
@@ -39,11 +41,13 @@ export function CollapsibleCard({
   open: openProp,
   onOpenChange,
   defaultOpen = false,
+  collapsible = true,
   children,
   contentClassName,
 }: Props) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
-  const open = openProp ?? uncontrolledOpen;
+  // A static card owns no disclosure state, so it ignores whatever was passed.
+  const open = collapsible ? (openProp ?? uncontrolledOpen) : true;
   const contentId = useId();
 
   function toggle() {
@@ -54,8 +58,16 @@ export function CollapsibleCard({
 
   return (
     <Card className="gap-0 py-0">
-      <div className="flex items-center gap-1 pr-2 transition-colors hover:bg-muted/40">
-        {titleField === undefined ? (
+      <div className={cn("flex items-center gap-1 pr-2", collapsible && "transition-colors hover:bg-muted/40")}>
+        {!collapsible ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 font-medium">
+            {/* Same inset as the toggle chevron so the title does not shift
+                sideways when the card switches between breakpoints. */}
+            <span aria-hidden="true" className="size-4 shrink-0" />
+            {titleField ?? <span className="truncate">{title}</span>}
+            {meta}
+          </div>
+        ) : titleField === undefined ? (
           <button
             type="button"
             aria-expanded={open}
