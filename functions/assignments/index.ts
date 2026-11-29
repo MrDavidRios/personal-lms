@@ -5,16 +5,11 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { resolveUser, isUuid, corsMiddleware } from "../utils";
 import type { Tx } from "../../src";
-import type { Assignment, NewAssignment, PublicAssignment } from "../../src/db/schema";
+import type { Assignment } from "../../src/db/schema";
 import { assignments, courses, enrollments, reminders } from "../../src/db/schema";
-import {
-    computeFireTimes,
-    optionsEqual,
-    parseDate,
-    parseRemindBefore,
-    validateOptions,
-    type ReminderOptions,
-} from "./reminders";
+import type { AssignmentDto, Role } from "@shared/model";
+import { computeFireTimes, optionsEqual, validateOptions } from "@shared/reminders";
+import { parseFields, reminderOptions, REMINDER_KEYS } from "./parse-fields";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
@@ -22,19 +17,15 @@ const db = drizzle({ client: pool });
 const app = new Hono();
 app.use("*", corsMiddleware());
 
-const KINDS: Assignment["kind"][] = ["reading", "homework", "project"];
-
-type Role = "teacher" | "student";
-
-function toPublic(row: Assignment): PublicAssignment {
+function toPublic(row: Assignment): AssignmentDto {
     return {
         id: row.id,
         title: row.title,
         description: row.description,
         link: row.link,
         kind: row.kind,
-        startDate: row.startDate,
-        dueDate: row.dueDate,
+        startDate: row.startDate?.toISOString() ?? null,
+        dueDate: row.dueDate?.toISOString() ?? null,
         remindAtStart: row.remindAtStart,
         remindBefore: row.remindBefore,
     };
@@ -106,57 +97,6 @@ async function replaceReminders(tx: Tx, assignment: Assignment, now: Date): Prom
         ),
     );
 }
-
-type Fields = Partial<
-    Pick<NewAssignment, "title" | "kind" | "description" | "link" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore">
->;
-
-// Parses the fields present in `body`; absent fields are left out of the result.
-function parseFields(body: any): { fields: Fields } | { error: string } {
-    const fields: Fields = {};
-
-    if (body?.title !== undefined) {
-        const title = typeof body.title === "string" ? body.title.trim() : "";
-        if (!title) return { error: "bad title" };
-        fields.title = title;
-    }
-    if (body?.kind !== undefined) {
-        if (!KINDS.includes(body.kind)) return { error: "bad kind" };
-        fields.kind = body.kind;
-    }
-    for (const key of ["description", "link"] as const) {
-        if (body?.[key] === undefined) continue;
-        if (body[key] !== null && typeof body[key] !== "string") return { error: `bad ${key}` };
-        fields[key] = body[key];
-    }
-    for (const key of ["startDate", "dueDate"] as const) {
-        if (body?.[key] === undefined) continue;
-        const date = parseDate(body[key]);
-        if (date === undefined) return { error: `bad ${key}` };
-        fields[key] = date;
-    }
-    if (body?.remindAtStart !== undefined) {
-        if (typeof body.remindAtStart !== "boolean") return { error: "bad remindAtStart" };
-        fields.remindAtStart = body.remindAtStart;
-    }
-    if (body?.remindBefore !== undefined) {
-        const remindBefore = parseRemindBefore(body.remindBefore);
-        if (!remindBefore) return { error: "bad remindBefore" };
-        fields.remindBefore = remindBefore;
-    }
-    return { fields };
-}
-
-function reminderOptions(fields: Fields, base?: ReminderOptions): ReminderOptions {
-    return {
-        startDate: fields.startDate !== undefined ? fields.startDate : base?.startDate ?? null,
-        dueDate: fields.dueDate !== undefined ? fields.dueDate : base?.dueDate ?? null,
-        remindAtStart: fields.remindAtStart ?? base?.remindAtStart ?? false,
-        remindBefore: fields.remindBefore ?? base?.remindBefore ?? [],
-    };
-}
-
-const REMINDER_KEYS = ["startDate", "dueDate", "remindAtStart", "remindBefore"] as const;
 
 // List assignments in a course
 app.get("/courses/:courseId/assignments", async (c) => {

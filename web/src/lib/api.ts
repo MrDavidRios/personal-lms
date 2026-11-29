@@ -1,4 +1,11 @@
-import type { Assignment, Course, CoursePreview, Role } from "./types";
+import type {
+  AssignmentDto,
+  AssignmentFields,
+  CourseDetailsDto,
+  CourseDto,
+  CoursePreviewDto,
+  Role,
+} from "@shared/model";
 
 // Each Neon function has its own URL. Set VITE_API_URL if they share one, or
 // override a single function with VITE_USERS_URL / VITE_COURSES_URL / VITE_ASSIGNMENTS_URL.
@@ -43,15 +50,15 @@ export const api = {
     request<{ ok: true }>("users", "/users", { method: "POST", body: { username } }),
 
   listCourses: (username: string) =>
-    request<{ courses: Course[] }>("courses", "/courses", { query: { username } }).then((r) => r.courses),
+    request<{ courses: CourseDto[] }>("courses", "/courses", { query: { username } }).then((r) => r.courses),
   createCourse: (username: string, title: string, description: string | null) =>
-    request<Omit<Course, "role">>("courses", "/courses", { method: "POST", body: { username, title, description } }),
+    request<CourseDetailsDto>("courses", "/courses", { method: "POST", body: { username, title, description } }),
   getCourse: (username: string, id: string) =>
-    request<Course>("courses", `/courses/${id}`, { query: { username } }),
+    request<CourseDto>("courses", `/courses/${id}`, { query: { username } }),
   updateCourse: (username: string, id: string, fields: { title?: string; description?: string | null }) =>
-    request<Course>("courses", `/courses/${id}`, { method: "PATCH", body: { username, ...fields } }),
+    request<CourseDetailsDto>("courses", `/courses/${id}`, { method: "PATCH", body: { username, ...fields } }),
   previewCourse: (username: string, id: string) =>
-    request<CoursePreview>("courses", `/courses/${id}/preview`, { query: { username } }),
+    request<CoursePreviewDto>("courses", `/courses/${id}/preview`, { query: { username } }),
   joinCourse: (username: string, id: string) =>
     request<{ joined: boolean; role: Role }>("courses", `/courses/${id}/join`, { method: "POST", body: { username } }),
   addStudent: (username: string, id: string, studentUsername: string) =>
@@ -61,18 +68,16 @@ export const api = {
     }),
 
   listAssignments: (username: string, courseId: string) =>
-    request<{ assignments: Assignment[] }>("assignments", `/courses/${courseId}/assignments`, {
+    request<{ assignments: AssignmentDto[] }>("assignments", `/courses/${courseId}/assignments`, {
       query: { username },
     }).then((r) => r.assignments),
   createAssignment: (username: string, courseId: string, fields: AssignmentFields) =>
-    request<Assignment>("assignments", `/courses/${courseId}/assignments`, {
+    request<AssignmentDto>("assignments", `/courses/${courseId}/assignments`, {
       method: "POST",
       body: { username, ...fields },
     }),
   updateAssignment: (username: string, id: string, fields: AssignmentFields) =>
-    request<Assignment>("assignments", `/assignments/${id}`, { method: "PATCH", body: { username, ...fields } }),
+    request<AssignmentDto>("assignments", `/assignments/${id}`, { method: "PATCH", body: { username, ...fields } }),
   deleteAssignment: (username: string, id: string) =>
     request<void>("assignments", `/assignments/${id}`, { method: "DELETE", query: { username } }),
 };
-
-export type AssignmentFields = Omit<Assignment, "id">;

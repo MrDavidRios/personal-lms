@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
-import type { APNsEnvironment } from "../types";
+import type { APNsEnvironment } from "../../src/db/schema";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);

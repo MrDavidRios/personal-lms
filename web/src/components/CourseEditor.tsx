@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import AddStudent from "@/components/AddStudent";
 import AssignmentCard from "@/components/AssignmentCard";
@@ -8,29 +7,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
-import { api } from "@/lib/api";
-import { newDraft, planSave, toDraft, toFields, type Draft } from "@/lib/drafts";
-import type { Assignment, Course } from "@/lib/types";
-import { useUsername } from "@/Session";
+import { useCourseEditor } from "@/hooks/useCourseEditor";
+import type { AssignmentDto, CourseDto } from "@shared/model";
 
 type Props = {
-  course: Course;
-  assignments: Assignment[];
+  course: CourseDto;
+  assignments: AssignmentDto[];
   onSaved: () => Promise<void>;
 };
 
-// Teacher view. Everything on the page is a draft until Save.
+// Teacher view. State and persistence are handled by useCourseEditor.
 export default function CourseEditor({ course, assignments, onSaved }: Props) {
-  const username = useUsername();
-  const [title, setTitle] = useState(course.title);
-  const [description, setDescription] = useState(course.description ?? "");
-  const [drafts, setDrafts] = useState<Draft[]>(() => assignments.map(toDraft));
-  const [saving, setSaving] = useState(false);
-
-  const detailsChanged = title.trim() !== course.title || (description.trim() || null) !== course.description;
-  const plan = planSave(drafts, assignments);
-  const dirty = detailsChanged || plan.create.length + plan.update.length + plan.remove.length > 0;
-
+  const editor = useCourseEditor({ course, assignments, onSaved });
   const link = `${window.location.origin}/courses/${course.id}`;
 
   async function copyLink() {
@@ -39,28 +27,6 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
       toast.success("Link copied");
     } catch {
       toast.error("Could not copy; select the link and copy it manually");
-    }
-  }
-
-  async function save() {
-    if (!title.trim()) return toast.error("The course needs a title");
-    if (drafts.some((d) => !d.title.trim())) return toast.error("Every assignment needs a title");
-
-    setSaving(true);
-    try {
-      if (detailsChanged) {
-        await api.updateCourse(username, course.id, { title: title.trim(), description: description.trim() || null });
-      }
-      for (const d of plan.create) await api.createAssignment(username, course.id, toFields(d));
-      for (const d of plan.update) await api.updateAssignment(username, d.id!, toFields(d));
-      for (const a of plan.remove) await api.deleteAssignment(username, a.id);
-      toast.success("Saved");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save");
-    } finally {
-      // Reload either way so the page shows what the server actually has.
-      await onSaved();
-      setSaving(false);
     }
   }
 
@@ -86,14 +52,14 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
               <CardContent className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="title">Title</Label>
-                  <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
+                  <Input id="title" value={editor.title} onChange={(e) => editor.setTitle(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="description">Description</Label>
                   <Textarea
                     id="description"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    value={editor.description}
+                    onChange={(e) => editor.setDescription(e.target.value)}
                   />
                 </div>
               </CardContent>
@@ -105,19 +71,19 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
           <section className="flex min-w-0 flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">Assignments</h2>
-              <Button variant="outline" size="sm" onClick={() => setDrafts([...drafts, newDraft()])}>
+              <Button variant="outline" size="sm" onClick={editor.addDraft}>
                 <Plus /> Add assignment
               </Button>
             </div>
-            {drafts.length === 0 && <p className="text-muted-foreground">No assignments yet.</p>}
-            {drafts.length > 0 && (
+            {editor.drafts.length === 0 && <p className="text-muted-foreground">No assignments yet.</p>}
+            {editor.drafts.length > 0 && (
               <div className="grid items-start gap-3 2xl:grid-cols-2">
-                {drafts.map((d) => (
+                {editor.drafts.map((draft) => (
                   <AssignmentCard
-                    key={d.key}
-                    draft={d}
-                    onChange={(next) => setDrafts(drafts.map((x) => (x.key === d.key ? next : x)))}
-                    onRemove={() => setDrafts(drafts.filter((x) => x.key !== d.key))}
+                    key={draft.key}
+                    draft={draft}
+                    onChange={(next) => editor.updateDraft(draft.key, next)}
+                    onRemove={() => editor.removeDraft(draft.key)}
                   />
                 ))}
               </div>
@@ -127,9 +93,9 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-3 border-t bg-background px-4 py-3 sm:px-6 lg:px-8">
-        {dirty && !saving && <span className="text-sm text-muted-foreground">Unsaved changes</span>}
-        <Button onClick={save} disabled={!dirty || saving}>
-          {saving ? "Saving…" : "Save"}
+        {editor.dirty && !editor.saving && <span className="text-sm text-muted-foreground">Unsaved changes</span>}
+        <Button onClick={editor.save} disabled={!editor.dirty || editor.saving}>
+          {editor.saving ? "Saving…" : "Save"}
         </Button>
       </div>
     </div>

@@ -1,19 +1,30 @@
-import type { AssignmentFields } from "./api";
-import type { Assignment, Kind, ReminderBefore } from "./types";
+import {
+  REMINDER_BEFORE_VALUES,
+  type AssignmentDto,
+  type AssignmentFields,
+  type AssignmentKind,
+  type ReminderBefore,
+} from "@shared/model";
 
-export const REMINDER_OPTIONS: { value: ReminderBefore; label: string }[] = [
-  { value: "1w", label: "1 week before" },
-  { value: "3d", label: "3 days before" },
-  { value: "24h", label: "24 hours before" },
-  { value: "1h", label: "1 hour before" },
-];
+const REMINDER_LABELS: Record<ReminderBefore, string> = {
+  "1w": "1 week before",
+  "3d": "3 days before",
+  "24h": "24 hours before",
+  "1h": "1 hour before",
+};
 
-// Form state for one assignment. Dates are `datetime-local` strings ("" = none).
+// Values come from the shared domain; labels remain a presentation concern.
+export const REMINDER_OPTIONS = REMINDER_BEFORE_VALUES.map((value) => ({
+  value,
+  label: REMINDER_LABELS[value],
+}));
+
+// Form state for one assignment. Dates are datetime-local strings ("" = none).
 export type Draft = {
   key: string; // stable React key, also for unsaved drafts
   id?: string; // set once the assignment exists on the server
   title: string;
-  kind: Kind;
+  kind: AssignmentKind;
   description: string;
   link: string;
   startDate: string;
@@ -48,7 +59,7 @@ export function newDraft(): Draft {
   };
 }
 
-export function toDraft(a: Assignment): Draft {
+export function toDraft(a: AssignmentDto): Draft {
   return {
     key: a.id,
     id: a.id,
@@ -76,11 +87,11 @@ export function toFields(d: Draft): AssignmentFields {
     startDate,
     dueDate,
     remindAtStart: startDate ? d.remindAtStart : false,
-    remindBefore: dueDate ? REMINDER_OPTIONS.map((o) => o.value).filter((v) => d.remindBefore.includes(v)) : [],
+    remindBefore: dueDate ? REMINDER_BEFORE_VALUES.filter((v) => d.remindBefore.includes(v)) : [],
   };
 }
 
-export function planSave(drafts: Draft[], saved: Assignment[]) {
+export function planSave(drafts: Draft[], saved: AssignmentDto[]) {
   const savedById = new Map(saved.map((a) => [a.id, a]));
   const keep = new Set(drafts.map((d) => d.id));
   return {
