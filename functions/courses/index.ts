@@ -148,7 +148,7 @@ app.patch("/courses/:id", async (c) => {
     values.push(id);
     const { rows } = await pool.query<Course>(
         `UPDATE courses SET ${sets.join(", ")} WHERE id = $${values.length}
-		 RETURNING internal_id, id, title, descrip  tion`,
+		 RETURNING internal_id, id, title, description`,
         values,
     );
     return c.json(toPublic(rows[0]));
