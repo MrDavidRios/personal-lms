@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 
 type Props = {
   title: ReactNode;
+  meta?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   open?: boolean;
@@ -14,10 +15,11 @@ type Props = {
   contentClassName?: string;
 };
 
-// Shared disclosure card: one chevron-left header, an optional trailing action,
-// and a quiet hover state that makes the whole row feel clickable.
+// Shared disclosure card: one chevron-left header, an optional trailing meta
+// chip and action, and a quiet hover state that makes the whole row feel clickable.
 export function CollapsibleCard({
   title,
+  meta,
   description,
   action,
   open: openProp,
@@ -51,6 +53,7 @@ export function CollapsibleCard({
             className={cn("size-4 shrink-0 transition-transform duration-200", open && "rotate-90")}
           />
           <span className="truncate">{title}</span>
+          {meta}
         </button>
         {action}
       </div>

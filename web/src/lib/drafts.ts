@@ -28,6 +28,9 @@ export type TopicDraft = {
   position: number;
 };
 
+// How a draft differs from the saved course: it will be created, or it changed.
+export type DraftStatus = "new" | "edited";
+
 export type Draft = {
   key: string; // stable React key, also for unsaved drafts
   id?: string; // set once the assignment exists on the server

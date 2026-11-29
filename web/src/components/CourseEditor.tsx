@@ -123,6 +123,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
               topics={editor.topicDrafts}
               readings={savedReadings}
               open={isOpen(draft.key)}
+              status={editor.draftStatusByKey.get(draft.key)}
               onOpenChange={setDraftOpen}
               onChange={editor.updateDraft}
               onRemove={editor.removeDraft}

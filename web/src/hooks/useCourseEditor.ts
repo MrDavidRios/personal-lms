@@ -10,6 +10,7 @@ import {
   toFields,
   toTopicDraft,
   type Draft,
+  type DraftStatus,
   type TopicDraft,
 } from "@/lib/drafts";
 import { errorMessage } from "@/lib/errors";
@@ -35,6 +36,13 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
 
   const detailsChanged = title.trim() !== course.title || (description.trim() || null) !== course.description;
   const plan = useMemo(() => planSave(drafts, assignments), [drafts, assignments]);
+  // Which drafts still differ from the saved course, so cards can say so.
+  const draftStatusByKey = useMemo(() => {
+    const statuses = new Map<string, DraftStatus>();
+    for (const draft of plan.create) statuses.set(draft.key, "new");
+    for (const draft of plan.update) statuses.set(draft.key, "edited");
+    return statuses;
+  }, [plan]);
   const topicPlan = useMemo(() => planTopicSave(topicDrafts, topics), [topicDrafts, topics]);
   const topicChangeCount = topicPlan.create.length + topicPlan.update.length + topicPlan.remove.length;
   const dirty =
@@ -170,6 +178,7 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     title,
     description,
     drafts,
+    draftStatusByKey,
     saving,
     dirty,
     changeSummary,
