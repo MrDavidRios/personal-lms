@@ -1,4 +1,5 @@
 import { MoreHorizontal, Trash2 } from "lucide-react";
+import { memo } from "react";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleCard } from "@/components/CollapsibleCard";
@@ -10,19 +11,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/Textarea";
 import { REMINDER_OPTIONS, type Draft, type TopicDraft } from "@/lib/drafts";
 import type { ReminderBefore } from "@shared/model";
-
 type Props = {
   draft: Draft;
   topics: TopicDraft[];
   readings: { id: string; title: string }[];
   open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  onChange: (draft: Draft) => void;
-  onRemove: () => void;
+  onOpenChange?: (key: string, open: boolean) => void;
+  onChange: (key: string, draft: Draft) => void;
+  onRemove: (key: string) => void;
 };
 
-export default function AssignmentCard({ draft, topics, readings, open, onOpenChange, onChange, onRemove }: Props) {
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange({ ...draft, [key]: value });
+function AssignmentCard({ draft, topics, readings, open, onOpenChange, onChange, onRemove }: Props) {
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange(draft.key, { ...draft, [key]: value });
   const idFor = (name: string) => `${draft.key}-${name}`;
   const untitled =
     draft.kind === "reading" ? "Untitled reading" : draft.kind === "project" ? "Untitled project" : "Untitled assignment";
@@ -43,7 +43,7 @@ export default function AssignmentCard({ draft, topics, readings, open, onOpenCh
       title={draft.title.trim() || untitled}
       defaultOpen
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={onOpenChange && ((next) => onOpenChange(draft.key, next))}
       contentClassName="gap-6"
       action={
         <DropdownMenu.Root>
@@ -59,7 +59,7 @@ export default function AssignmentCard({ draft, topics, readings, open, onOpenCh
               className="z-50 w-48 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
             >
               <DropdownMenu.Item
-                onSelect={onRemove}
+                onSelect={() => onRemove(draft.key)}
                 className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap text-destructive outline-none select-none focus:bg-destructive/10"
               >
                 <Trash2 aria-hidden="true" className="size-4" /> Remove assignment
@@ -192,3 +192,5 @@ export default function AssignmentCard({ draft, topics, readings, open, onOpenCh
     </CollapsibleCard>
   );
 }
+
+export default memo(AssignmentCard);

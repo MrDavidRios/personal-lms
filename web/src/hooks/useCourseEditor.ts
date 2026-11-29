@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import {
@@ -34,8 +34,8 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
   const [saving, setSaving] = useState(false);
 
   const detailsChanged = title.trim() !== course.title || (description.trim() || null) !== course.description;
-  const plan = planSave(drafts, assignments);
-  const topicPlan = planTopicSave(topicDrafts, topics);
+  const plan = useMemo(() => planSave(drafts, assignments), [drafts, assignments]);
+  const topicPlan = useMemo(() => planTopicSave(topicDrafts, topics), [topicDrafts, topics]);
   const topicChangeCount = topicPlan.create.length + topicPlan.update.length + topicPlan.remove.length;
   const dirty =
     detailsChanged || topicChangeCount > 0 || plan.create.length + plan.update.length + plan.remove.length > 0;
@@ -47,35 +47,35 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     plan.remove.length ? `${plan.remove.length} removed` : null,
   ].filter(Boolean).join(" · ");
 
-  function addDraft(kind: AssignmentKind = "homework", topicKey: string | null = null) {
+  const addDraft = useCallback((kind: AssignmentKind = "homework", topicKey: string | null = null) => {
     setDrafts((current) => [...current, newDraft(kind, topicKey)]);
-  }
+  }, []);
 
-  function addTopic() {
+  const addTopic = useCallback(() => {
     setTopicDrafts((current) => [
       ...current,
       newTopicDraft(current.reduce((max, topic) => Math.max(max, topic.position), -1) + 1),
     ]);
-  }
+  }, []);
 
-  function updateTopic(key: string, patch: Partial<Pick<TopicDraft, "title" | "position">>) {
+  const updateTopic = useCallback((key: string, patch: Partial<Pick<TopicDraft, "title" | "position">>) => {
     setTopicDrafts((current) =>
       current.map((topic) => (topic.key === key ? { ...topic, ...patch } : topic)),
     );
-  }
+  }, []);
 
-  function removeTopic(key: string) {
+  const removeTopic = useCallback((key: string) => {
     setTopicDrafts((current) => current.filter((topic) => topic.key !== key));
     setDrafts((current) =>
       current.map((draft) => (draft.topicKey === key ? { ...draft, topicKey: null } : draft)),
     );
-  }
+  }, []);
 
-  function updateDraft(key: string, next: Draft) {
+  const updateDraft = useCallback((key: string, next: Draft) => {
     setDrafts((current) => current.map((draft) => (draft.key === key ? next : draft)));
-  }
+  }, []);
 
-  function removeDraft(key: string) {
+  const removeDraft = useCallback((key: string) => {
     setDrafts((current) => {
       const removed = current.find((draft) => draft.key === key);
       return current
@@ -86,14 +86,14 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
             : draft,
         );
     });
-  }
+  }, []);
 
-  function discard() {
+  const discard = useCallback(() => {
     setTitle(course.title);
     setDescription(course.description ?? "");
     setDrafts(assignments.map(toDraft));
     setTopicDrafts(topics.map(toTopicDraft));
-  }
+  }, [course, assignments, topics]);
 
   async function save() {
     if (!title.trim()) {
