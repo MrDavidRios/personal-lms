@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
+import { LoadingState } from "@/components/LoadingState";
 import { Page } from "@/components/Page";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -54,7 +55,7 @@ export default function CoursesPage() {
 
   return (
     <Page>
-      <div className="flex flex-col gap-6">
+      <div className="flex min-h-full flex-col gap-6">
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold">Courses</h1>
           {!creating && (
@@ -102,7 +103,7 @@ export default function CoursesPage() {
           </Card>
         )}
 
-        {courses === null && <p className="text-muted-foreground">Loading…</p>}
+        {courses === null && <LoadingState label="Loading courses…" className="flex-1" />}
         {courses?.length === 0 && !creating && (
           <p className="text-muted-foreground">No courses yet. Create one to get started.</p>
         )}

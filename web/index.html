@@ -4,6 +4,23 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply the saved preference before first paint; system uses the OS setting.
+      (() => {
+        let preference = "system";
+        try {
+          const stored = localStorage.getItem("lms.theme");
+          if (stored === "light" || stored === "dark" || stored === "system") preference = stored;
+        } catch {
+          // Storage can be unavailable in privacy-restricted browser contexts.
+        }
+        const dark = preference === "dark" ||
+          (preference === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
     <title>web</title>
   </head>
   <body>

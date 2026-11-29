@@ -1,3 +1,4 @@
+import { LoadingState } from "@/components/LoadingState";
 import { Page } from "@/components/Page";
 import CourseEditor from "@/components/CourseEditor";
 import CourseView from "@/components/CourseView";
@@ -10,8 +11,8 @@ export default function CoursePage({ id }: { id: string }) {
   switch (state.status) {
     case "loading":
       return (
-        <Page>
-          <p className="text-muted-foreground">Loading…</p>
+        <Page className="grid place-items-center">
+          <LoadingState label="Loading course…" />
         </Page>
       );
     case "missing":

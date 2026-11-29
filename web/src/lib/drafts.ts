@@ -45,11 +45,11 @@ export function fromLocalInput(value: string): string | null {
   return value ? new Date(value).toISOString() : null;
 }
 
-export function newDraft(): Draft {
+export function newDraft(kind: AssignmentKind = "homework"): Draft {
   return {
     key: crypto.randomUUID(),
     title: "",
-    kind: "homework",
+    kind,
     description: "",
     link: "",
     startDate: "",
