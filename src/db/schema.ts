@@ -1,7 +1,7 @@
 import { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import {
-    bigint, boolean, index, integer, pgTable, text, timestamp, unique, uuid,
+    bigint, boolean, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import {
     ASSIGNMENT_KINDS,
@@ -47,6 +47,18 @@ export const courses = pgTable("courses", {
     description: text("description"),
 });
 
+export const topics = pgTable("topics", {
+    internalId: internalId(),
+    id: publicId(),
+    courseInternalId: bigint("course_internal_id", { mode: "bigint" })
+        .notNull().references(() => courses.internalId, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    position: integer("position").notNull().default(0),
+}, (t) => [
+    index("topics_course_position_idx").on(t.courseInternalId, t.position),
+    uniqueIndex("topics_course_title_key").on(t.courseInternalId, sql`lower(${t.title})`),
+]);
+
 export const enrollments = pgTable("enrollments", {
     internalId: internalId(),
     id: publicId(),
@@ -66,6 +78,8 @@ export const assignments = pgTable("assignments", {
     id: publicId(),
     courseInternalId: bigint("course_internal_id", { mode: "bigint" })
         .notNull().references(() => courses.internalId, { onDelete: "cascade" }),
+    topicInternalId: bigint("topic_internal_id", { mode: "bigint" })
+        .references(() => topics.internalId, { onDelete: "set null" }),
     title: text("title").notNull(),
     description: text("description"),
     link: text("link"),
@@ -75,7 +89,20 @@ export const assignments = pgTable("assignments", {
     remindAtStart: boolean("remind_at_start").notNull().default(false),
     remindBefore: text("remind_before").$type<ReminderBefore>().array()
         .notNull().default(sql`'{24h}'`),
-}, (t) => [index("assignments_course_idx").on(t.courseInternalId)]);
+}, (t) => [
+    index("assignments_course_idx").on(t.courseInternalId),
+    index("assignments_topic_idx").on(t.topicInternalId),
+]);
+
+export const assignmentReadingLinks = pgTable("assignment_reading_links", {
+    assignmentInternalId: bigint("assignment_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+    readingInternalId: bigint("reading_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+}, (t) => [
+    primaryKey({ columns: [t.assignmentInternalId, t.readingInternalId] }),
+    index("assignment_reading_links_reading_idx").on(t.readingInternalId),
+]);
 
 export const assignmentProgress = pgTable("assignment_progress", {
     internalId: internalId(),
@@ -102,10 +129,14 @@ export const reminders = pgTable("reminders", {
 }, (t) => [
     index("reminders_fire_at_idx").on(t.fireAt),
     index("reminders_assignment_idx").on(t.assignmentInternalId),
+    uniqueIndex("reminders_pending_user_assignment_fire_at_key")
+        .on(t.userInternalId, t.assignmentInternalId, t.fireAt)
+        .where(sql`${t.status} = 'pending'`),
 ]);
 
 export const schema = {
-    users, deviceTokens, courses, enrollments, assignments, assignmentProgress, reminders,
+    users, deviceTokens, courses, topics, enrollments, assignments, assignmentReadingLinks,
+    assignmentProgress, reminders,
 };
 
 
@@ -113,6 +144,7 @@ export const schema = {
 export type User = typeof users.$inferSelect;
 export type DeviceToken = typeof deviceTokens.$inferSelect;
 export type Course = typeof courses.$inferSelect;
+export type Topic = typeof topics.$inferSelect;
 export type Enrollment = typeof enrollments.$inferSelect;
 export type Assignment = typeof assignments.$inferSelect;
 export type AssignmentProgress = typeof assignmentProgress.$inferSelect;
@@ -124,6 +156,7 @@ export type Reminder = typeof reminders.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type NewDeviceToken = typeof deviceTokens.$inferInsert;
 export type NewCourse = typeof courses.$inferInsert;
+export type NewTopic = typeof topics.$inferInsert;
 export type NewEnrollment = typeof enrollments.$inferInsert;
 export type NewAssignment = typeof assignments.$inferInsert;
 export type NewAssignmentProgress = typeof assignmentProgress.$inferInsert;

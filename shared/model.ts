@@ -19,6 +19,12 @@ export type CourseDto = CourseDetailsDto & {
   role: Role;
 };
 
+export type TopicDto = {
+  id: string;
+  title: string;
+  position: number;
+};
+
 export type CoursePreviewDto = {
   id: string;
   title: string;
@@ -36,6 +42,8 @@ export type AssignmentDto = {
   dueDate: string | null;
   remindAtStart: boolean;
   remindBefore: ReminderBefore[];
+  topicId: string | null;
+  readingIds: string[];
 };
 
 export type AssignmentFields = Omit<AssignmentDto, "id">;

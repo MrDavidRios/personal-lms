@@ -1,5 +1,12 @@
 {
   "scripts": {
+    "dev": "cd web && bun run dev",
+    "build": "cd web && bun run build",
+    "preview": "cd web && bun run preview",
+    "lint": "cd web && bun run lint",
+    "typecheck": "web/node_modules/.bin/tsc --noEmit -p tsconfig.json && cd web && bun run typecheck",
+    "test": "bun test",
+    "check": "bun run typecheck && bun run lint && bun run test",
     "db:migrate": "bun run scripts/migrate.ts",
     "deploy": "neon deploy --env .env"
   },
