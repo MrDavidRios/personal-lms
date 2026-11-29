@@ -1,5 +1,6 @@
 {
   "scripts": {
+    "db:migrate": "bun run scripts/migrate.ts",
     "deploy": "neon deploy --env .env"
   },
   "dependencies": {

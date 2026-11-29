@@ -7,7 +7,7 @@ BEGIN;
 -- ---------------------------------------------------------------------------
 -- users
 -- ---------------------------------------------------------------------------
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     internal_id  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id           uuid   NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     username     text   NOT NULL UNIQUE,
@@ -17,7 +17,7 @@ CREATE TABLE users (
 -- ---------------------------------------------------------------------------
 -- device_tokens  (APNs tokens, one row per device token)
 -- ---------------------------------------------------------------------------
-CREATE TABLE device_tokens (
+CREATE TABLE IF NOT EXISTS device_tokens (
     internal_id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id                 uuid   NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     user_internal_id   bigint NOT NULL REFERENCES users (internal_id) ON DELETE CASCADE,
@@ -27,12 +27,12 @@ CREATE TABLE device_tokens (
     invalidated_at     timestamptz
 );
 
-CREATE INDEX device_tokens_user_idx ON device_tokens (user_internal_id);
+CREATE INDEX IF NOT EXISTS device_tokens_user_idx ON device_tokens (user_internal_id);
 
 -- ---------------------------------------------------------------------------
 -- courses
 -- ---------------------------------------------------------------------------
-CREATE TABLE courses (
+CREATE TABLE IF NOT EXISTS courses (
     internal_id  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id           uuid   NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     title        text   NOT NULL,
@@ -42,7 +42,7 @@ CREATE TABLE courses (
 -- ---------------------------------------------------------------------------
 -- enrollments  (user <-> course, with role and state)
 -- ---------------------------------------------------------------------------
-CREATE TABLE enrollments (
+CREATE TABLE IF NOT EXISTS enrollments (
     internal_id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id                 uuid   NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     user_internal_id   bigint NOT NULL REFERENCES users (internal_id) ON DELETE CASCADE,
@@ -53,12 +53,12 @@ CREATE TABLE enrollments (
         UNIQUE (user_internal_id, course_internal_id, role)
 );
 
-CREATE INDEX enrollments_course_idx ON enrollments (course_internal_id);
+CREATE INDEX IF NOT EXISTS enrollments_course_idx ON enrollments (course_internal_id);
 
 -- ---------------------------------------------------------------------------
 -- assignments  (belongs to a course; kind is reading | homework | project)
 -- ---------------------------------------------------------------------------
-CREATE TABLE assignments (
+CREATE TABLE IF NOT EXISTS assignments (
     internal_id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id                 uuid   NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     course_internal_id bigint NOT NULL REFERENCES courses (internal_id) ON DELETE CASCADE,
@@ -69,12 +69,12 @@ CREATE TABLE assignments (
     due_date           timestamptz
 );
 
-CREATE INDEX assignments_course_idx ON assignments (course_internal_id);
+CREATE INDEX IF NOT EXISTS assignments_course_idx ON assignments (course_internal_id);
 
 -- ---------------------------------------------------------------------------
 -- assignment_progress  (per user, per assignment)
 -- ---------------------------------------------------------------------------
-CREATE TABLE assignment_progress (
+CREATE TABLE IF NOT EXISTS assignment_progress (
     internal_id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id                    uuid   NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     user_internal_id      bigint NOT NULL REFERENCES users (internal_id) ON DELETE CASCADE,
@@ -88,7 +88,7 @@ CREATE TABLE assignment_progress (
 -- ---------------------------------------------------------------------------
 -- reminders  (scheduled push notifications for an assignment)
 -- ---------------------------------------------------------------------------
-CREATE TABLE reminders (
+CREATE TABLE IF NOT EXISTS reminders (
     internal_id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id                     uuid   NOT NULL DEFAULT gen_random_uuid() UNIQUE,
     user_internal_id       bigint NOT NULL REFERENCES users (internal_id) ON DELETE CASCADE,
@@ -99,7 +99,7 @@ CREATE TABLE reminders (
 );
 
 -- The notifier polls for due reminders; this keeps that scan cheap.
-CREATE INDEX reminders_fire_at_idx ON reminders (fire_at);
-CREATE INDEX reminders_assignment_idx ON reminders (assignment_internal_id);
+CREATE INDEX IF NOT EXISTS reminders_fire_at_idx ON reminders (fire_at);
+CREATE INDEX IF NOT EXISTS reminders_assignment_idx ON reminders (assignment_internal_id);
 
 COMMIT;
