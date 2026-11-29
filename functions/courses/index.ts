@@ -3,8 +3,8 @@ import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import { resolveUser, isUuid, corsMiddleware } from "../utils";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { eq } from "drizzle-orm";
-import type { Course, PublicCourse } from '../../src/db/schema'
+import { and, eq } from "drizzle-orm";
+import type { Course, EnrollmentRole, PublicCourse } from '../../src/db/schema'
 import { courses, enrollments } from '../../src/db/schema'
 
 
@@ -22,6 +22,8 @@ function toPublic(row: Course): PublicCourse {
 
 // Load a course and confirm the user is enrolled in it, in one query.
 // Returns null if the course doesn't exist or the user isn't enrolled.
+// A person can hold both roles (e.g. a teacher who was also added as a
+// student), so the teacher role wins explicitly instead of taking rows[0].
 async function loadCourseForUser(
     userInternalId: bigint,
     id: string,
@@ -32,7 +34,9 @@ async function loadCourseForUser(
 		   JOIN enrollments e ON e.course_internal_id = c.internal_id
 		  WHERE c.id = $1
 		    AND e.user_internal_id = $2
-		    AND e.state = 'active'`,
+		    AND e.state = 'active'
+		  ORDER BY (e.role = 'teacher') DESC
+		  LIMIT 1`,
         [id, userInternalId],
     );
     return rows[0] ?? null;
@@ -176,17 +180,37 @@ app.delete("/courses/:id", async (c) => {
     return c.body(null, 204);
 });
 
-// Enroll a user as an active student. Returns false if they already were.
+// Enroll a user as an active student, unless they are already in the course.
+// Never adds a second enrollment: a teacher re-added as a student would make
+// their role depend on row order (the unique key is per role, so both rows are
+// valid). Returns the role they ended up with.
+type Enrolled = { created: boolean; role: EnrollmentRole };
+
 async function enrollStudent(
     courseInternalId: bigint,
     userInternalId: bigint,
-): Promise<boolean> {
+): Promise<Enrolled> {
+    const existing = await db
+        .select({ role: enrollments.role })
+        .from(enrollments)
+        .where(and(
+            eq(enrollments.courseInternalId, courseInternalId),
+            eq(enrollments.userInternalId, userInternalId),
+            eq(enrollments.state, "active"),
+        ));
+
+    if (existing.length > 0) {
+        const role = existing.some((e) => e.role === "teacher") ? "teacher" : "student";
+        return { created: false, role };
+    }
+
     const inserted = await db
         .insert(enrollments)
         .values({ userInternalId, courseInternalId, role: "student", state: "active" })
         .onConflictDoNothing()
         .returning({ id: enrollments.id });
-    return inserted.length > 0;
+
+    return { created: inserted.length > 0, role: "student" };
 }
 
 async function findCourseInternalId(id: string): Promise<bigint | null> {
@@ -235,8 +259,8 @@ app.post("/courses/:id/join", async (c) => {
     const courseInternalId = await findCourseInternalId(id);
     if (!courseInternalId) return c.json({ error: "not found" }, 404);
 
-    const joined = await enrollStudent(courseInternalId, userInternalId);
-    return c.json({ id, joined }, joined ? 201 : 200);
+    const result = await enrollStudent(courseInternalId, userInternalId);
+    return c.json({ id, joined: result.created, role: result.role }, result.created ? 201 : 200);
 });
 
 // Teacher enrolls a student by username. `username` is the acting teacher.
@@ -259,8 +283,8 @@ app.post("/courses/:id/students", async (c) => {
     const courseInternalId = await findCourseInternalId(id);
     if (!courseInternalId) return c.json({ error: "not found" }, 404);
 
-    const enrolled = await enrollStudent(courseInternalId, studentInternalId);
-    return c.json({ id, enrolled }, enrolled ? 201 : 200);
+    const result = await enrollStudent(courseInternalId, studentInternalId);
+    return c.json({ id, enrolled: result.created, role: result.role }, result.created ? 201 : 200);
 });
 
 app.onError((err, c) => {
