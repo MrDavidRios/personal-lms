@@ -13,7 +13,7 @@ export default function CoursePage({ id }: { id: string }) {
       return (
         <Page className="grid place-items-center">
           <div role="status">
-            <LoaderCircle aria-hidden="true" className="size-12 motion-safe:animate-spin text-muted-foreground" />
+            <LoaderCircle aria-hidden="true" className="size-12 motion-safe:animate-spin text-primary" />
             <span className="sr-only">Loading course…</span>
           </div>
         </Page>
