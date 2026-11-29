@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import { resolveUser, isUuid } from "../utils";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
 import type { Course, PublicCourse } from '../../src/db/schema'
 import { courses, enrollments } from '../../src/db/schema'
 
@@ -169,6 +170,93 @@ app.delete("/courses/:id", async (c) => {
 
     await pool.query(`DELETE FROM courses WHERE id = $1`, [id]);
     return c.body(null, 204);
+});
+
+// Enroll a user as an active student. Returns false if they already were.
+async function enrollStudent(
+    courseInternalId: bigint,
+    userInternalId: bigint,
+): Promise<boolean> {
+    const inserted = await db
+        .insert(enrollments)
+        .values({ userInternalId, courseInternalId, role: "student", state: "active" })
+        .onConflictDoNothing()
+        .returning({ id: enrollments.id });
+    return inserted.length > 0;
+}
+
+async function findCourseInternalId(id: string): Promise<bigint | null> {
+    const [row] = await db
+        .select({ internalId: courses.internalId })
+        .from(courses)
+        .where(eq(courses.id, id));
+    return row?.internalId ?? null;
+}
+
+// What a join link shows before joining: title and teachers only.
+// Open to any known user; the course id in the link is the only key needed.
+app.get("/courses/:id/preview", async (c) => {
+    const id = c.req.param("id");
+    if (!isUuid(id)) return c.json({ error: "bad id" }, 400);
+
+    const userInternalId = await resolveUser(db, c.req.query("username"));
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const { rows } = await pool.query<{ id: string; title: string; teachers: string[]; enrolled: boolean }>(
+        `SELECT c.id, c.title,
+		        COALESCE(array_agg(u.username ORDER BY u.username)
+		                 FILTER (WHERE e.role = 'teacher' AND e.state = 'active'), '{}') AS teachers,
+		        COALESCE(bool_or(e.user_internal_id = $2 AND e.state = 'active'), false) AS enrolled
+		   FROM courses c
+		   LEFT JOIN enrollments e ON e.course_internal_id = c.internal_id
+		   LEFT JOIN users u ON u.internal_id = e.user_internal_id
+		  WHERE c.id = $1
+		  GROUP BY c.internal_id`,
+        [id, userInternalId],
+    );
+    if (!rows[0]) return c.json({ error: "not found" }, 404);
+    return c.json(rows[0]);
+});
+
+// Join a course as a student, via its link.
+app.post("/courses/:id/join", async (c) => {
+    const id = c.req.param("id");
+    if (!isUuid(id)) return c.json({ error: "bad id" }, 400);
+
+    const body = await c.req.json().catch(() => null);
+
+    const userInternalId = await resolveUser(db, body?.username);
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const courseInternalId = await findCourseInternalId(id);
+    if (!courseInternalId) return c.json({ error: "not found" }, 404);
+
+    const joined = await enrollStudent(courseInternalId, userInternalId);
+    return c.json({ id, joined }, joined ? 201 : 200);
+});
+
+// Teacher enrolls a student by username. `username` is the acting teacher.
+app.post("/courses/:id/students", async (c) => {
+    const id = c.req.param("id");
+    if (!isUuid(id)) return c.json({ error: "bad id" }, 400);
+
+    const body = await c.req.json().catch(() => null);
+
+    const userInternalId = await resolveUser(db, body?.username);
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const course = await loadCourseForUser(userInternalId, id);
+    if (!course) return c.json({ error: "not found" }, 404);
+    if (course.role !== "teacher") return c.json({ error: "forbidden" }, 403);
+
+    const studentInternalId = await resolveUser(db, body?.studentUsername);
+    if (!studentInternalId) return c.json({ error: "unknown student" }, 404);
+
+    const courseInternalId = await findCourseInternalId(id);
+    if (!courseInternalId) return c.json({ error: "not found" }, 404);
+
+    const enrolled = await enrollStudent(courseInternalId, studentInternalId);
+    return c.json({ id, enrolled }, enrolled ? 201 : 200);
 });
 
 app.onError((err, c) => {
