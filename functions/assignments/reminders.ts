@@ -23,7 +23,10 @@ export function parseDate(value: unknown): Date | null | undefined {
     if (value === null) return null;
     if (typeof value !== "string" || !ISO_DATE.test(value)) return undefined;
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? undefined : date;
+    if (Number.isNaN(date.getTime())) return undefined;
+    // Postgres timestamptz rejects what falls outside this range.
+    const year = date.getUTCFullYear();
+    return year < 1970 || year > 9999 ? undefined : date;
 }
 
 // undefined = not an array of known offsets; duplicates collapse.
@@ -53,4 +56,16 @@ export function computeFireTimes(o: ReminderOptions, now: Date): Date[] {
         .filter((t) => t > now.getTime())
         .sort((a, b) => a - b)
         .map((t) => new Date(t));
+}
+
+const sameInstant = (a: Date | null, b: Date | null) => a?.getTime() === b?.getTime();
+
+export function optionsEqual(a: ReminderOptions, b: ReminderOptions): boolean {
+    return (
+        sameInstant(a.startDate, b.startDate) &&
+        sameInstant(a.dueDate, b.dueDate) &&
+        a.remindAtStart === b.remindAtStart &&
+        a.remindBefore.length === b.remindBefore.length &&
+        a.remindBefore.every((o) => b.remindBefore.includes(o))
+    );
 }
