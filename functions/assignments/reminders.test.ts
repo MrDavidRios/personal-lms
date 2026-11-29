@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
     computeFireTimes,
+    optionsEqual,
     parseDate,
     parseRemindBefore,
     validateOptions,
@@ -81,6 +82,12 @@ describe("parseDate", () => {
     test("passes explicit null through", () => {
         expect(parseDate(null)).toBeNull();
     });
+    test("rejects year 0000", () => {
+        expect(parseDate("0000-01-01T00:00:00Z")).toBeUndefined();
+    });
+    test("rejects an offset that pushes the UTC year past 9999", () => {
+        expect(parseDate("9999-12-31T23:59:59-05:00")).toBeUndefined();
+    });
     test("parses ISO-8601", () => {
         expect(parseDate("2026-12-01T10:00:00Z")).toEqual(new Date("2026-12-01T10:00:00Z"));
     });
@@ -95,5 +102,31 @@ describe("validateOptions", () => {
     });
     test("empty remindBefore needs no dueDate", () => {
         expect(validateOptions(opts({ remindBefore: [] }))).toBeNull();
+    });
+});
+
+describe("optionsEqual", () => {
+    const base = opts({
+        startDate: new Date("2026-12-01T00:00:00Z"),
+        dueDate: new Date("2026-12-05T00:00:00Z"),
+        remindAtStart: true,
+        remindBefore: ["24h", "1h"],
+    });
+    test("is true for equal values built from new Date objects, ignoring order", () => {
+        expect(optionsEqual(base, {
+            ...base,
+            startDate: new Date("2026-12-01T00:00:00Z"),
+            dueDate: new Date("2026-12-05T00:00:00Z"),
+            remindBefore: ["1h", "24h"],
+        })).toBe(true);
+    });
+    test("is false when a date differs", () => {
+        expect(optionsEqual(base, { ...base, dueDate: new Date("2026-12-06T00:00:00Z") })).toBe(false);
+    });
+    test("is false when one date is cleared", () => {
+        expect(optionsEqual(base, { ...base, startDate: null })).toBe(false);
+    });
+    test("is false when remindBefore differs", () => {
+        expect(optionsEqual(base, { ...base, remindBefore: ["24h"] })).toBe(false);
     });
 });

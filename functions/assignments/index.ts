@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { resolveUser, isUuid } from "../utils";
 import type { Tx } from "../../src";
@@ -9,6 +9,7 @@ import type { Assignment, NewAssignment, PublicAssignment } from "../../src/db/s
 import { assignments, courses, enrollments, reminders } from "../../src/db/schema";
 import {
     computeFireTimes,
+    optionsEqual,
     parseDate,
     parseRemindBefore,
     validateOptions,
@@ -69,7 +70,8 @@ async function loadAssignmentForUser(userInternalId: bigint, id: string) {
     return strongestRole(rows);
 }
 
-// Cancel pending reminders and schedule fresh ones for every active student.
+// Cancel upcoming pending reminders and schedule fresh ones for every active
+// student. Reminders already due (awaiting the next sweep or a retry) are kept.
 async function replaceReminders(tx: Tx, assignment: Assignment, now: Date): Promise<void> {
     await tx
         .update(reminders)
@@ -77,6 +79,7 @@ async function replaceReminders(tx: Tx, assignment: Assignment, now: Date): Prom
         .where(and(
             eq(reminders.assignmentInternalId, assignment.internalId),
             eq(reminders.status, "pending"),
+            gt(reminders.fireAt, now),
         ));
 
     const fireTimes = computeFireTimes(assignment, now);
@@ -253,10 +256,13 @@ app.patch("/assignments/:id", async (c) => {
     const { fields } = parsed;
     if (!Object.keys(fields).length) return c.json({ error: "no fields to update" }, 400);
 
-    const touchesReminders = REMINDER_KEYS.some((k) => fields[k] !== undefined);
-    if (touchesReminders) {
-        const invalid = validateOptions(reminderOptions(fields, found.assignment));
+    // Validate the merged result, and reschedule only if something really changed.
+    let touchesReminders = false;
+    if (REMINDER_KEYS.some((k) => fields[k] !== undefined)) {
+        const merged = reminderOptions(fields, found.assignment);
+        const invalid = validateOptions(merged);
         if (invalid) return c.json({ error: invalid }, 400);
+        touchesReminders = !optionsEqual(merged, found.assignment);
     }
 
     const updated = await db.transaction(async (tx) => {
