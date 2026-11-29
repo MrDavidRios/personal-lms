@@ -5,6 +5,7 @@ import type {
   CourseDto,
   CoursePreviewDto,
   Role,
+  TopicDto,
 } from "@shared/model";
 
 // Each Neon function has its own URL. Set VITE_API_URL if they share one, or
@@ -65,6 +66,31 @@ export const api = {
     request<{ enrolled: boolean; role: Role }>("courses", `/courses/${id}/students`, {
       method: "POST",
       body: { username, studentUsername },
+    }),
+
+  listTopics: (username: string, courseId: string) =>
+    request<{ topics: TopicDto[] }>("courses", `/courses/${courseId}/topics`, {
+      query: { username },
+    }).then((r) => r.topics),
+  createTopic: (username: string, courseId: string, title: string) =>
+    request<TopicDto>("courses", `/courses/${courseId}/topics`, {
+      method: "POST",
+      body: { username, title },
+    }),
+  updateTopic: (
+    username: string,
+    courseId: string,
+    topicId: string,
+    fields: { title?: string; position?: number },
+  ) =>
+    request<TopicDto>("courses", `/courses/${courseId}/topics/${topicId}`, {
+      method: "PATCH",
+      body: { username, ...fields },
+    }),
+  deleteTopic: (username: string, courseId: string, topicId: string) =>
+    request<void>("courses", `/courses/${courseId}/topics/${topicId}`, {
+      method: "DELETE",
+      query: { username },
     }),
 
   listAssignments: (username: string, courseId: string) =>
