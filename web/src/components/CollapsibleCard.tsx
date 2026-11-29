@@ -42,7 +42,7 @@ export function CollapsibleCard({
         <button
           type="button"
           aria-expanded={open}
-          aria-controls={contentId}
+          aria-controls={open ? contentId : undefined}
           onClick={toggle}
           className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-left font-medium"
         >
@@ -54,10 +54,12 @@ export function CollapsibleCard({
         </button>
         {action}
       </div>
-      <CardContent id={contentId} hidden={!open} className={cn("flex flex-col gap-4 pt-2 pb-4", contentClassName)}>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
-        {children}
-      </CardContent>
+      {open && (
+        <CardContent id={contentId} className={cn("flex flex-col gap-4 pt-2 pb-4", contentClassName)}>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          {children}
+        </CardContent>
+      )}
     </Card>
   );
 }

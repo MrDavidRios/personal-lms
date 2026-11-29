@@ -8,7 +8,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Tabs } from "radix-ui";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router";
 import AssignmentCard from "@/components/AssignmentCard";
 import CourseSharing from "@/components/CourseSharing";
@@ -60,14 +60,23 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
   );
   const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.kind === activeKind));
-  const savedReadings = editor.drafts
+
+  const readingKey = editor.drafts
     .filter((draft) => draft.kind === "reading" && draft.id)
-    .map((draft) => ({ id: draft.id!, title: draft.title.trim() || "Untitled reading" }));
+    .map((draft) => `${draft.id}:${draft.title}`)
+    .join("|");
+  const savedReadings = useMemo(
+    () =>
+      editor.drafts
+        .filter((draft) => draft.kind === "reading" && draft.id)
+        .map((draft) => ({ id: draft.id!, title: draft.title.trim() || "Untitled reading" })),
+    [readingKey],
+  );
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const isOpen = (key: string) => !collapsed.has(key);
 
-  function setDraftOpen(key: string, open: boolean) {
+  const setDraftOpen = useCallback((key: string, open: boolean) => {
     setCollapsed((current) => {
       if (current.has(key) === !open) return current;
       const next = new Set(current);
@@ -75,9 +84,9 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
       else next.add(key);
       return next;
     });
-  }
+  }, []);
 
-  function setAllOpen(keys: string[], open: boolean) {
+  const setAllOpen = useCallback((keys: string[], open: boolean) => {
     setCollapsed((current) => {
       const next = new Set(current);
       for (const key of keys) {
@@ -86,7 +95,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
       }
       return next;
     });
-  }
+  }, []);
 
   function renderGroup(id: string, title: string | null, groupDrafts: Draft[]) {
     const allCollapsed = groupDrafts.every((draft) => !isOpen(draft.key));
@@ -114,9 +123,9 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
               topics={editor.topicDrafts}
               readings={savedReadings}
               open={isOpen(draft.key)}
-              onOpenChange={(open) => setDraftOpen(draft.key, open)}
-              onChange={(next) => editor.updateDraft(draft.key, next)}
-              onRemove={() => editor.removeDraft(draft.key)}
+              onOpenChange={setDraftOpen}
+              onChange={editor.updateDraft}
+              onRemove={editor.removeDraft}
             />
           ))}
         </div>
