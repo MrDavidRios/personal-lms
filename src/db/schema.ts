@@ -68,7 +68,7 @@ export const assignments = pgTable("assignments", {
     startDate: timestamp("start_date", { withTimezone: true }),
     dueDate: timestamp("due_date", { withTimezone: true }),
     remindAtStart: boolean("remind_at_start").notNull().default(false),
-    remindBefore: text("remind_before").array().$type<ReminderBefore[]>()
+    remindBefore: text("remind_before").$type<ReminderBefore>().array()
         .notNull().default(sql`'{24h}'`),
 }, (t) => [index("assignments_course_idx").on(t.courseInternalId)]);
 
