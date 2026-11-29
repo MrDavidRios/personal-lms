@@ -6,6 +6,7 @@ export default defineConfig({
   functions: {
     registerdevice: { name: "Register device", source: "./functions/register-device/index.ts" },
     users: { name: "Users", source: "./functions/users/index.ts" },
+    courses: { name: "Courses", source: "./functions/courses/index.ts" },
     reminders: {
       name: "Reminder dispatcher",
       source: "./functions/reminders/index.ts",

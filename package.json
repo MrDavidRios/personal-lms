@@ -1,13 +1,21 @@
 {
+  "scripts": {
+    "deploy": "neon deploy --env .env"
+  },
   "dependencies": {
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
     "@neon/functions": "^0.11.0",
+    "@neondatabase/serverless": "^1.2.2",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^1.0.0-rc.6",
     "hono": "^4.13.23",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^1.0.0-rc.6",
+    "tsx": "^4.23.15"
   }
 }

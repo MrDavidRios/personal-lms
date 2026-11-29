@@ -1,0 +1,38 @@
+import { Pool, PoolClient } from "pg";
+import { Database, Tx } from "../src";
+import { users } from "../src/db/schema";
+import { eq, sql } from "drizzle-orm";
+
+export async function withTransaction<T>(pool: Pool, fn: (db: PoolClient) => Promise<T>): Promise<T> {
+    const db = await pool.connect();
+    try {
+        await db.query("BEGIN");
+        const result = await fn(db);
+        await db.query("COMMIT");
+        return result;
+    } catch (err) {
+        await db.query("ROLLBACK").catch(() => { });
+        throw err;
+    } finally {
+        db.release();
+    }
+}
+
+export async function resolveUser(
+    db: Database | Tx,
+    username: unknown,
+): Promise<bigint | null> {
+    if (typeof username !== "string" || !username.trim()) return null;
+
+    const [row] = await db
+        .select({ internalId: users.internalId })
+        .from(users)
+        .where(eq(sql`lower(${users.username})`, username.trim()));
+
+    return row?.internalId ?? null;
+}
+
+
+export function isUuid(value: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}

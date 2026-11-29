@@ -1,39 +1,46 @@
-import { Pool, type PoolClient } from "pg";
+import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import { parseTriggerDelivery } from "@neon/functions/triggers";
+import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { APNsClient, isTokenDead } from "./apns";
-import { APNsEnvironment } from "../types";
+import {
+	assignments,
+	deviceTokens,
+	reminders,
+	type APNsEnvironment,
+	type Assignment,
+	type DeviceToken,
+	type Reminder,
+} from "../../src/db/schema";
+import { Tx } from "../../src";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
+const db = drizzle({ client: pool });
 
-// TODO: improve w/ types directly from DB w/ ORM (e.g. Drizzle)
 type DueRow = {
-	reminder_internal_id: string;
-	reminder_id: string;
-	assignment_title: string;
-	device_internal_id: string | null;
-	token: string | null;
+	reminderInternalId: Reminder["internalId"];
+	reminderId: Reminder["id"];
+	assignmentTitle: Assignment["title"];
+	deviceInternalId: DeviceToken["internalId"] | null;
+	token: DeviceToken["token"] | null;
 	environment: APNsEnvironment | null;
 };
 
-type DeviceTarget = {
-	internalId: string;
-	token: string;
-	environment: APNsEnvironment;
-};
+type DeviceTarget = Pick<DeviceToken, "internalId" | "token" | "environment">;
 
 type ReminderGroup = {
-	internalId: string; // DB key used for updates
-	id: string;           // public id, used for logging/grouping
+	internalId: Reminder["internalId"]; // DB key used for updates
+	id: Reminder["id"];                 // public id, used for logging/grouping
 	title: string;
 	devices: DeviceTarget[];
 };
 
 type DispatchOutcome = {
-	delivered: string[];
-	undelivered: string[];
-	deadDeviceIds: string[];
+	delivered: Reminder["internalId"][];
+	undelivered: Reminder["internalId"][];
+	deadDeviceIds: DeviceToken["internalId"][];
 };
 
 type RunSummary = {
@@ -64,16 +71,16 @@ export default async function handler(request: Request): Promise<Response> {
 async function runReminderSweep(invocationId: string): Promise<RunSummary> {
 	const apnsClient = new APNsClient();
 	try {
-		return await withTransaction(async (db) => {
-			const reminders = await loadDueReminders(db);
-			if (reminders.length === 0) {
+		return await db.transaction(async (tx) => {
+			const due = await loadDueReminders(tx);
+			if (due.length === 0) {
 				console.log("no reminders due", { invocationId });
 				return { sent: 0, retryLater: 0, invalidatedDevices: 0 };
 			}
 
-			console.log("deploying notifications", { invocationId, count: reminders.length });
-			const outcome = await notifyDevices(reminders, apnsClient, invocationId);
-			await recordOutcomes(db, reminders, outcome);
+			console.log("deploying notifications", { invocationId, count: due.length });
+			const outcome = await notifyDevices(due, apnsClient, invocationId);
+			await recordOutcomes(tx, due, outcome);
 
 			return {
 				sent: outcome.delivered.length,
@@ -103,108 +110,99 @@ async function authenticateTrigger(request: Request): Promise<AuthResult> {
 
 // --- Database helpers ---
 
-async function withTransaction<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
-	const db = await pool.connect();
-	try {
-		await db.query("BEGIN");
-		const result = await fn(db);
-		await db.query("COMMIT");
-		return result;
-	} catch (err) {
-		await db.query("ROLLBACK").catch(() => { });
-		throw err;
-	} finally {
-		db.release();
-	}
-}
-
-async function loadDueReminders(db: PoolClient): Promise<ReminderGroup[]> {
+async function loadDueReminders(tx: Tx): Promise<ReminderGroup[]> {
 	// One row per (due reminder, active device). Lock only the reminder rows so
 	// an overlapping tick skips reminders this one is handling.
-	const { rows } = await db.query<DueRow>(
-		`SELECT r.internal_id AS reminder_internal_id,
-		        r.id AS reminder_id,
-		        a.title AS assignment_title,
-		        d.internal_id AS device_internal_id,
-		        d.token,
-		        d.environment
-		   FROM reminders r
-		   JOIN assignments a ON a.internal_id = r.assignment_internal_id
-		   LEFT JOIN device_tokens d
-		          ON d.user_internal_id = r.user_internal_id
-		         AND d.invalidated_at IS NULL
-		  WHERE r.status = 'pending'
-		    AND r.fire_at <= now()
-		  ORDER BY r.fire_at, r.internal_id
-		    FOR UPDATE OF r SKIP LOCKED`,
-	);
+	const rows = await tx
+		.select({
+			reminderInternalId: reminders.internalId,
+			reminderId: reminders.id,
+			assignmentTitle: assignments.title,
+			deviceInternalId: deviceTokens.internalId,
+			token: deviceTokens.token,
+			environment: deviceTokens.environment,
+		})
+		.from(reminders)
+		.innerJoin(assignments, eq(assignments.internalId, reminders.assignmentInternalId))
+		.leftJoin(
+			deviceTokens,
+			and(
+				eq(deviceTokens.userInternalId, reminders.userInternalId),
+				isNull(deviceTokens.invalidatedAt),
+			),
+		)
+		.where(and(eq(reminders.status, "pending"), lte(reminders.fireAt, new Date())))
+		.orderBy(reminders.fireAt, reminders.internalId)
+		.for("update", { of: reminders, skipLocked: true });
 
 	return groupRowsByReminder(rows);
 }
 
 function groupRowsByReminder(rows: DueRow[]): ReminderGroup[] {
-	const reminders = new Map<string, ReminderGroup>();
+	const groups = new Map<string, ReminderGroup>();
 	for (const row of rows) {
-		let reminder = reminders.get(row.reminder_id);
+		let reminder = groups.get(row.reminderId);
 		if (!reminder) {
 			reminder = {
-				internalId: row.reminder_internal_id,
-				id: row.reminder_id,
-				title: row.assignment_title,
+				internalId: row.reminderInternalId,
+				id: row.reminderId,
+				title: row.assignmentTitle,
 				devices: [],
 			};
-			reminders.set(row.reminder_id, reminder);
+			groups.set(row.reminderId, reminder);
 		}
 		const device = toDeviceTarget(row);
 		if (device) reminder.devices.push(device);
 	}
-	return [...reminders.values()];
+	return [...groups.values()];
 }
 
 // Returns null for the LEFT JOIN row of a reminder with no active devices.
 function toDeviceTarget(row: DueRow): DeviceTarget | null {
-	if (!row.device_internal_id || !row.token || !row.environment) return null;
+	if (!row.deviceInternalId || !row.token || !row.environment) return null;
 	return {
-		internalId: row.device_internal_id,
+		internalId: row.deviceInternalId,
 		token: row.token,
 		environment: row.environment,
 	};
 }
 
 async function recordOutcomes(
-	db: PoolClient,
-	reminders: ReminderGroup[],
+	tx: Tx,
+	due: ReminderGroup[],
 	outcome: DispatchOutcome,
 ): Promise<void> {
 	if (outcome.deadDeviceIds.length > 0) {
-		await db.query(
-			`UPDATE device_tokens
-			    SET invalidated_at = now()
-			  WHERE internal_id = ANY($1::bigint[])`,
-			[outcome.deadDeviceIds],
-		);
+		await tx
+			.update(deviceTokens)
+			.set({ invalidatedAt: new Date() })
+			.where(inArray(deviceTokens.internalId, outcome.deadDeviceIds));
 	}
 
 	// Every due reminder counts an attempt; only delivered ones leave 'pending'.
-	await db.query(
-		`UPDATE reminders
-		    SET attempts = attempts + 1,
-		        status = CASE WHEN internal_id = ANY($2::bigint[]) THEN 'sent' ELSE status END
-		  WHERE internal_id = ANY($1::bigint[])`,
-		[reminders.map((r) => r.internalId), outcome.delivered],
-	);
+	await tx
+		.update(reminders)
+		.set({ attempts: sql`${reminders.attempts} + 1` })
+		.where(inArray(reminders.internalId, due.map((r) => r.internalId)));
+
+	if (outcome.delivered.length > 0) {
+		await tx
+			.update(reminders)
+			.set({ status: "sent" })
+			.where(inArray(reminders.internalId, outcome.delivered));
+	}
 }
 
 // --- APNs dispatch ---
 
 async function notifyDevices(
-	reminders: ReminderGroup[],
+	remindersDue: ReminderGroup[],
 	apns: APNsClient,
 	invocationId: string,
 ): Promise<DispatchOutcome> {
 	const outcome: DispatchOutcome = { delivered: [], undelivered: [], deadDeviceIds: [] };
 
-	for (const reminder of reminders) {
+	for (const reminder of remindersDue) {
 		// No active devices: nothing can be delivered, so there is nothing to retry.
 		if (reminder.devices.length === 0) {
 			outcome.delivered.push(reminder.internalId);
@@ -221,9 +219,9 @@ async function notifyOneReminder(
 	reminder: ReminderGroup,
 	apns: APNsClient,
 	invocationId: string,
-): Promise<{ delivered: boolean; deadDeviceIds: string[] }> {
+): Promise<{ delivered: boolean; deadDeviceIds: DeviceToken["internalId"][] }> {
 	let delivered = false;
-	const deadDeviceIds: string[] = [];
+	const deadDeviceIds: DeviceToken["internalId"][] = [];
 
 	for (const device of reminder.devices) {
 		const result = await apns.send(
