@@ -7,9 +7,7 @@ import { Label } from "@/components/ui/Label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { REMINDER_OPTIONS, type Draft } from "@/lib/drafts";
-import type { Kind, ReminderBefore } from "@/lib/types";
-
-const KINDS: Kind[] = ["reading", "homework", "project"];
+import { ASSIGNMENT_KINDS, type AssignmentKind, type ReminderBefore } from "@shared/model";
 
 type Props = {
   draft: Draft;
@@ -35,12 +33,12 @@ export default function AssignmentCard({ draft, onChange, onRemove }: Props) {
           </div>
           <div className="flex flex-col gap-2">
             <Label>Type</Label>
-            <Select value={draft.kind} onValueChange={(v) => set("kind", v as Kind)}>
+            <Select value={draft.kind} onValueChange={(v) => set("kind", v as AssignmentKind)}>
               <SelectTrigger className="w-36">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {KINDS.map((k) => (
+                {ASSIGNMENT_KINDS.map((k) => (
                   <SelectItem key={k} value={k}>
                     {k}
                   </SelectItem>

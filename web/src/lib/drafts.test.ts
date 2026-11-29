@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { fromLocalInput, newDraft, planSave, toDraft, toFields, toLocalInput } from "./drafts";
-import type { Assignment } from "./types";
+import type { AssignmentDto } from "@shared/model";
 
-const saved: Assignment = {
+const saved: AssignmentDto = {
   id: "a1",
   title: "Chapter 1",
   description: null,

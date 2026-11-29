@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "types": ["bun"],
-    "skipLibCheck": true
-  }
+    "skipLibCheck": true,
+    "paths": { "@shared/*": ["./shared/*"] }
+  },
+  "include": ["shared", "src", "functions", "scripts", "drizzle.config.ts", "neon.ts"]
 }
