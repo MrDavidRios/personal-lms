@@ -1,6 +1,7 @@
 import { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { sql } from "drizzle-orm";
 import {
-    bigint, index, integer, pgTable, text, timestamp, unique, uuid,
+    bigint, boolean, index, integer, pgTable, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
 
 // BIGINT GENERATED ALWAYS AS IDENTITY — bigint mode infers `bigint`,
@@ -64,7 +65,11 @@ export const assignments = pgTable("assignments", {
     description: text("description"),
     link: text("link"),
     kind: text("kind", { enum: ["reading", "homework", "project"] }).notNull(),
+    startDate: timestamp("start_date", { withTimezone: true }),
     dueDate: timestamp("due_date", { withTimezone: true }),
+    remindAtStart: boolean("remind_at_start").notNull().default(false),
+    remindBefore: text("remind_before").$type<ReminderBefore>().array()
+        .notNull().default(sql`'{24h}'`),
 }, (t) => [index("assignments_course_idx").on(t.courseInternalId)]);
 
 export const assignmentProgress = pgTable("assignment_progress", {
@@ -128,4 +133,9 @@ export type ProgressState = AssignmentProgress["state"];  // "incomplete" | "com
 export type ReminderStatus = Reminder["status"];          // "pending" | "sent" | "cancelled"
 
 // ── API shapes (what is safe to send to the client) ───────────────────────
+export type ReminderBefore = "1w" | "3d" | "24h" | "1h";
+export type PublicAssignment = Pick<
+    Assignment,
+    "id" | "title" | "description" | "link" | "kind" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore"
+>;
 export type PublicCourse = Pick<Course, "id" | "title" | "description">;
