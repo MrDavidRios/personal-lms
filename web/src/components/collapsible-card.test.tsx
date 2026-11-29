@@ -126,14 +126,10 @@ test("an editable title drops out of the body, leaving one title control", () =>
 });
 
 test("a static card shows its body without a toggle", () => {
-  const child = createElement("input", { id: "y" });
   const html = renderToStaticMarkup(
-    createElement(CollapsibleCard, {
-      title: "Course details",
-      defaultOpen: false,
-      collapsible: false,
-      children: child,
-    }),
+    <CollapsibleCard title="Course details" defaultOpen={false} collapsible={false}>
+      <input id="y" />
+    </CollapsibleCard>,
   );
 
   expect(html).toContain("Course details");
