@@ -2,6 +2,7 @@ import { Check, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
 
 const THEME_OPTIONS = [
   { value: "light", label: "Light", icon: Sun },
@@ -9,7 +10,13 @@ const THEME_OPTIONS = [
   { value: "system", label: "System", icon: Monitor },
 ] as const;
 
-export function ThemeSettings({ side = "right" }: { side?: "right" | "bottom" }) {
+export function ThemeSettings({
+  side = "right",
+  className,
+}: {
+  side?: "right" | "bottom";
+  className?: string;
+}) {
   const { theme = "system", setTheme } = useTheme();
 
   return (
@@ -20,7 +27,10 @@ export function ThemeSettings({ side = "right" }: { side?: "right" | "bottom" })
           size="icon"
           aria-label="Settings"
           title="Settings"
-          className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className={cn(
+            "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            className,
+          )}
         >
           <Settings />
         </Button>

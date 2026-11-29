@@ -53,8 +53,8 @@ function Rail({ username, signOut }: { username: string | null; signOut: () => v
             {username}
           </span>
         )}
-        <div className="flex items-center justify-center gap-1">
-          <ThemeSettings />
+        <div className="flex w-full flex-col items-center gap-1">
+          <ThemeSettings className="h-12 w-full [&_svg]:size-5" />
           {username && (
             <Button
               variant="ghost"
@@ -62,7 +62,7 @@ function Rail({ username, signOut }: { username: string | null; signOut: () => v
               onClick={signOut}
               aria-label="Sign out"
               title="Sign out"
-              className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              className="h-12 w-full text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg]:size-5"
             >
               <LogOut />
             </Button>
