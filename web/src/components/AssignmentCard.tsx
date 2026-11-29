@@ -2,6 +2,7 @@ import { MoreHorizontal, Trash2 } from "lucide-react";
 import { memo } from "react";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
 import { CollapsibleCard } from "@/components/CollapsibleCard";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
@@ -9,19 +10,30 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
-import { REMINDER_OPTIONS, type Draft, type TopicDraft } from "@/lib/drafts";
+import { REMINDER_OPTIONS, type Draft, type DraftStatus, type TopicDraft } from "@/lib/drafts";
 import type { ReminderBefore } from "@shared/model";
 type Props = {
   draft: Draft;
   topics: TopicDraft[];
   readings: { id: string; title: string }[];
   open?: boolean;
+  status?: DraftStatus;
   onOpenChange?: (key: string, open: boolean) => void;
   onChange: (key: string, draft: Draft) => void;
   onRemove: (key: string) => void;
 };
 
-function AssignmentCard({ draft, topics, readings, open, onOpenChange, onChange, onRemove }: Props) {
+const STATUS_LABELS: Record<DraftStatus, string> = {
+  new: "New",
+  edited: "Edited",
+};
+
+const STATUS_HINTS: Record<DraftStatus, string> = {
+  new: "Not saved yet — this will be added when you save changes.",
+  edited: "Changed since the last save.",
+};
+
+function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, onChange, onRemove }: Props) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange(draft.key, { ...draft, [key]: value });
   const idFor = (name: string) => `${draft.key}-${name}`;
   const untitled =
@@ -41,6 +53,13 @@ function AssignmentCard({ draft, topics, readings, open, onOpenChange, onChange,
   return (
     <CollapsibleCard
       title={draft.title.trim() || untitled}
+      meta={
+        status ? (
+          <Badge variant={status === "new" ? "default" : "outline"} title={STATUS_HINTS[status]}>
+            {STATUS_LABELS[status]}
+          </Badge>
+        ) : undefined
+      }
       defaultOpen
       open={open}
       onOpenChange={onOpenChange && ((next) => onOpenChange(draft.key, next))}

@@ -37,3 +37,46 @@ test("a collapsed assignment card renders no form controls", () => {
   expect(closed).not.toMatch(controls);
   expect(open).toMatch(controls);
 });
+
+test("a card states whether it is new, edited, or unchanged", () => {
+  const props = {
+    draft: { ...newDraft("homework", null), title: "Essay" },
+    topics: [],
+    readings: [],
+    onOpenChange: () => {},
+    onChange: () => {},
+    onRemove: () => {},
+  };
+
+  const clean = renderToStaticMarkup(createElement(AssignmentCard, { ...props, open: false }));
+  const fresh = renderToStaticMarkup(
+    createElement(AssignmentCard, { ...props, open: false, status: "new" }),
+  );
+  const edited = renderToStaticMarkup(
+    createElement(AssignmentCard, { ...props, open: false, status: "edited" }),
+  );
+
+  expect(clean).not.toContain("New");
+  expect(clean).not.toContain("Edited");
+  expect(fresh).toContain("New");
+  expect(fresh).not.toContain("Edited");
+  expect(edited).toContain("Edited");
+  expect(edited).not.toContain("New");
+});
+
+test("the status chip sits outside the truncating title", () => {
+  const props = {
+    draft: { ...newDraft("homework", null), title: "A very long assignment title that overflows" },
+    topics: [],
+    readings: [],
+    onOpenChange: () => {},
+    onChange: () => {},
+    onRemove: () => {},
+  };
+
+  const html = renderToStaticMarkup(
+    createElement(AssignmentCard, { ...props, open: false, status: "new" }),
+  );
+
+  expect(html).toMatch(/class="truncate">[^<]*<\/span><span[^>]*>New<\/span>/);
+});
