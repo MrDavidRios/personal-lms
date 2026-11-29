@@ -48,6 +48,7 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
   const [activeKind, setActiveKind] = useState<AssignmentKind>(
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
   );
+  const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.kind === activeKind));
 
   return (
     // Only the form area scrolls; course context and save actions stay visible.
@@ -99,14 +100,22 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
               </h2>
 
               <Tabs.Root value={activeKind} onValueChange={(value) => setActiveKind(value as AssignmentKind)}>
-                <Tabs.List aria-label="Assignment type" className="flex items-center gap-1 rounded-lg bg-muted p-1">
+                <Tabs.List
+                  aria-label="Assignment type"
+                  className="relative flex items-center gap-1 rounded-lg bg-muted p-1"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-1rem)/3)] rounded-md bg-card shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                    style={{ transform: `translateX(${activeIndex * 100}%) translateX(${activeIndex * 4}px)` }}
+                  />
                   {TABS.map((tab) => {
                     const count = editor.drafts.filter((draft) => draft.kind === tab.kind).length;
                     return (
                       <Tabs.Trigger
                         key={tab.kind}
                         value={tab.kind}
-                        className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:gap-1.5 sm:px-3 sm:text-sm"
+                        className="relative z-10 inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground data-[state=active]:text-foreground sm:gap-1.5 sm:px-3 sm:text-sm"
                       >
                         {tab.label}
                         <span className="hidden tabular-nums sm:inline">({count})</span>
@@ -126,7 +135,7 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
                       className="mt-4 flex flex-col gap-4 data-[state=inactive]:hidden"
                     >
                       {drafts.length === 0 ? (
-                        <div className="flex flex-col items-center rounded-xl border border-dashed bg-card px-6 py-12 text-center">
+                        <div className="flex flex-col items-center rounded-xl border bg-card px-6 py-12 text-center">
                           <div className="rounded-full bg-secondary p-3 text-primary">
                             <Icon aria-hidden="true" className="size-6" />
                           </div>
