@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { CollapsibleCard } from "@/components/CollapsibleCard";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
+import { EditableText } from "@/components/ui/EditableText";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
@@ -33,6 +34,12 @@ const STATUS_HINTS: Record<DraftStatus, string> = {
   edited: "Changed since the last save.",
 };
 
+const TITLE_LABELS: Record<Draft["kind"], string> = {
+  reading: "Reading title",
+  homework: "Assignment title",
+  project: "Project title",
+};
+
 function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, onChange, onRemove }: Props) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange(draft.key, { ...draft, [key]: value });
   const idFor = (name: string) => `${draft.key}-${name}`;
@@ -52,7 +59,16 @@ function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, o
 
   return (
     <CollapsibleCard
-      title={draft.title.trim() || untitled}
+      title={untitled}
+      titleField={
+        <EditableText
+          value={draft.title}
+          onChange={(value) => set("title", value)}
+          placeholder={untitled}
+          aria-label={TITLE_LABELS[draft.kind]}
+        />
+      }
+      toggleLabel={`${open ? "Collapse" : "Expand"} ${draft.title.trim() || untitled}`}
       meta={
         status ? (
           <Badge variant={status === "new" ? "default" : "outline"} title={STATUS_HINTS[status]}>
@@ -89,10 +105,6 @@ function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, o
       }
     >
         <section className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={idFor("title")}>Title</Label>
-            <Input id={idFor("title")} value={draft.title} onChange={(e) => set("title", e.target.value)} />
-          </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor={idFor("description")}>Description</Label>
             <Textarea
