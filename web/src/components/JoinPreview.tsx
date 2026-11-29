@@ -3,10 +3,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { api } from "@/lib/api";
-import type { CoursePreview } from "@/lib/types";
-import { useUsername } from "@/Session";
+import { errorMessage } from "@/lib/errors";
+import type { CoursePreviewDto } from "@shared/model";
+import { useUsername } from "@/session";
 
-export default function JoinPreview({ preview, onJoined }: { preview: CoursePreview; onJoined: () => void }) {
+export default function JoinPreview({ preview, onJoined }: { preview: CoursePreviewDto; onJoined: () => void }) {
   const username = useUsername();
   const [busy, setBusy] = useState(false);
 
@@ -19,7 +20,7 @@ export default function JoinPreview({ preview, onJoined }: { preview: CoursePrev
       else toast.success("You're already in this course");
       onJoined();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not join");
+      toast.error(errorMessage(err, "Could not join"));
       setBusy(false);
     }
   }

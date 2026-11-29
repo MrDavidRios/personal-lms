@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
+import { SessionContext } from "@/session";
 
 const KEY = "lms.username";
 
@@ -10,14 +11,6 @@ function readStored(): string | null {
     return null;
   }
 }
-
-type Session = {
-  username: string | null;
-  signIn: (username: string) => Promise<void>;
-  signOut: () => void;
-};
-
-const SessionContext = createContext<Session | null>(null);
 
 // The API identifies people by username alone, so "signing in" creates the user
 // if needed and remembers the name in this browser.
@@ -46,17 +39,4 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ username, signIn, signOut }), [username, signIn, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
-}
-
-export function useSession(): Session {
-  const ctx = useContext(SessionContext);
-  if (!ctx) throw new Error("useSession must be used inside SessionProvider");
-  return ctx;
-}
-
-// For pages that only render when signed in.
-export function useUsername(): string {
-  const { username } = useSession();
-  if (!username) throw new Error("not signed in");
-  return username;
 }

@@ -1,12 +1,17 @@
 import { Page } from "@/components/Page";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
-import type { Assignment, Course } from "@/lib/types";
-
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : null);
+import { formatDateTime } from "@/lib/format";
+import type { AssignmentDto, CourseDto } from "@shared/model";
 
 // Read-only view for students.
-export default function CourseView({ course, assignments }: { course: Course; assignments: Assignment[] }) {
+export default function CourseView({
+  course,
+  assignments,
+}: {
+  course: CourseDto;
+  assignments: AssignmentDto[];
+}) {
   return (
     <Page className="lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-8">
       <header className="lg:sticky lg:top-0">
@@ -27,8 +32,8 @@ export default function CourseView({ course, assignments }: { course: Course; as
                   </div>
                   <CardDescription className="flex flex-col gap-1">
                     {a.description && <span>{a.description}</span>}
-                    {a.startDate && <span>Starts {when(a.startDate)}</span>}
-                    {a.dueDate && <span>Due {when(a.dueDate)}</span>}
+                    {a.startDate && <span>Starts {formatDateTime(a.startDate)}</span>}
+                    {a.dueDate && <span>Due {formatDateTime(a.dueDate)}</span>}
                     {a.link && (
                       <a href={a.link} target="_blank" rel="noreferrer" className="underline">
                         {a.link}

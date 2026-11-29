@@ -10,13 +10,14 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { api } from "@/lib/api";
-import type { Course } from "@/lib/types";
-import { useUsername } from "@/Session";
+import { errorMessage } from "@/lib/errors";
+import type { CourseDto } from "@shared/model";
+import { useUsername } from "@/session";
 
 export default function CoursesPage() {
   const username = useUsername();
   const navigate = useNavigate();
-  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [courses, setCourses] = useState<CourseDto[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -27,7 +28,7 @@ export default function CoursesPage() {
       .listCourses(username)
       .then(setCourses)
       .catch((err) => {
-        toast.error(err instanceof Error ? err.message : "Could not load courses");
+        toast.error(errorMessage(err, "Could not load courses"));
         setCourses([]);
       });
   }, [username]);
@@ -46,7 +47,7 @@ export default function CoursesPage() {
       const course = await api.createCourse(username, title.trim(), description.trim() || null);
       navigate(`/courses/${course.id}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not create course");
+      toast.error(errorMessage(err, "Could not create course"));
       setBusy(false);
     }
   }

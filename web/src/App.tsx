@@ -3,7 +3,7 @@ import { Link, Route, Routes, useLocation, useParams } from "react-router";
 import { Page } from "@/components/Page";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
-import { useSession } from "@/Session";
+import { useSession } from "@/session";
 import CoursePage from "@/pages/Course";
 import CoursesPage from "@/pages/Courses";
 import SignInPage from "@/pages/SignIn";

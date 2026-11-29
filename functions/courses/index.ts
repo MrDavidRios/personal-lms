@@ -4,8 +4,9 @@ import { attachDatabasePool } from "@neon/functions";
 import { resolveUser, isUuid, corsMiddleware } from "../utils";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { and, eq } from "drizzle-orm";
-import type { Course, EnrollmentRole, PublicCourse } from '../../src/db/schema'
-import { courses, enrollments } from '../../src/db/schema'
+import type { Course } from "../../src/db/schema";
+import { courses, enrollments } from "../../src/db/schema";
+import type { CourseDetailsDto, CourseDto, CoursePreviewDto, Role } from "@shared/model";
 
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
@@ -14,9 +15,9 @@ const db = drizzle({ client: pool });
 const app = new Hono();
 app.use("*", corsMiddleware());
 
-type AuthorizedCourse = Course & { role: "teacher" | "student" };
+type AuthorizedCourse = Course & { role: Role };
 
-function toPublic(row: Course): PublicCourse {
+function toPublic(row: Course): CourseDetailsDto {
     return { id: row.id, title: row.title, description: row.description };
 }
 
@@ -48,7 +49,7 @@ app.get("/courses", async (c) => {
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
     // A user holding both roles in a course is reported as its teacher.
-    const { rows } = await pool.query<PublicCourse & { role: "teacher" | "student" }>(
+    const { rows } = await pool.query<CourseDto>(
         `SELECT c.id, c.title, c.description,
 		        CASE WHEN bool_or(e.role = 'teacher') THEN 'teacher' ELSE 'student' END AS role
 		   FROM courses c
@@ -99,7 +100,7 @@ app.post("/courses", async (c) => {
     });
 
     return c.json(
-        { id: created.id, title: created.title, description: created.description },
+        toPublic(created),
         201,
     );
 });
@@ -184,7 +185,7 @@ app.delete("/courses/:id", async (c) => {
 // Never adds a second enrollment: a teacher re-added as a student would make
 // their role depend on row order (the unique key is per role, so both rows are
 // valid). Returns the role they ended up with.
-type Enrolled = { created: boolean; role: EnrollmentRole };
+type Enrolled = { created: boolean; role: Role };
 
 async function enrollStudent(
     courseInternalId: bigint,
@@ -230,7 +231,7 @@ app.get("/courses/:id/preview", async (c) => {
     const userInternalId = await resolveUser(db, c.req.query("username"));
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
-    const { rows } = await pool.query<{ id: string; title: string; teachers: string[]; enrolled: boolean }>(
+    const { rows } = await pool.query<CoursePreviewDto>(
         `SELECT c.id, c.title,
 		        COALESCE(array_agg(u.username ORDER BY u.username)
 		                 FILTER (WHERE e.role = 'teacher' AND e.state = 'active'), '{}') AS teachers,
