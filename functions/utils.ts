@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 import { Database, Tx } from "../src";
 import { users } from "../src/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { cors } from "hono/cors";
 
 export async function withTransaction<T>(pool: Pool, fn: (db: PoolClient) => Promise<T>): Promise<T> {
     const db = await pool.connect();
@@ -35,4 +36,14 @@ export async function resolveUser(
 
 export function isUuid(value: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+// Browser clients call these functions directly. Allowed origins come from the
+// CORS_ORIGINS env var (comma-separated); the default is the local Vite dev server.
+export function corsMiddleware() {
+    const origins = (process.env.CORS_ORIGINS ?? "http://localhost:5173")
+        .split(",")
+        .map((o) => o.trim())
+        .filter(Boolean);
+    return cors({ origin: origins });
 }

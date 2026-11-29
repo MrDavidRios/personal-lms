@@ -5,9 +5,9 @@ export default defineConfig({
   auth: false,
   functions: {
     registerdevice: { name: "Register device", source: "./functions/register-device/index.ts" },
-    users: { name: "Users", source: "./functions/users/index.ts" },
-    courses: { name: "Courses", source: "./functions/courses/index.ts" },
-    assignments: { name: "Assignments", source: "./functions/assignments/index.ts" },
+    users: { name: "Users", source: "./functions/users/index.ts", env: { CORS_ORIGINS: { value: process.env.CORS_ORIGINS, required: false } } },
+    courses: { name: "Courses", source: "./functions/courses/index.ts", env: { CORS_ORIGINS: { value: process.env.CORS_ORIGINS, required: false } } },
+    assignments: { name: "Assignments", source: "./functions/assignments/index.ts", env: { CORS_ORIGINS: { value: process.env.CORS_ORIGINS, required: false } } },
     reminders: {
       name: "Reminder dispatcher",
       source: "./functions/reminders/index.ts",
