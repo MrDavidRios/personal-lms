@@ -163,12 +163,15 @@ function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, o
                     id={idFor("topic")}
                     type="button"
                     variant="outline"
-                    className="w-full justify-between gap-2 border-input bg-transparent font-normal"
+                    className="group/topic w-full justify-between gap-2 border-input bg-transparent font-normal"
                   >
                     <span className="min-w-0 truncate">
                       {selectedTopic ? topicTitle(selectedTopic) : "No topic"}
                     </span>
-                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/topic:rotate-180"
+                    />
                   </Button>
                 }
               />

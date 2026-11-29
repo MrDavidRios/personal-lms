@@ -42,13 +42,16 @@ export function DatePicker({ id, value, onChange, placeholder = "Pick a date" }:
           className={cn(
             // Same box as TimePicker: h-9, rounded-lg, border-input, bg-transparent,
             // 12px insets and a size-3.5 chevron on the right.
-            "h-9 w-full justify-start gap-2 rounded-lg border-input bg-transparent px-3 font-normal hover:bg-muted",
+            "group/date h-9 w-full justify-start gap-2 rounded-lg border-input bg-transparent px-3 font-normal hover:bg-muted",
             !value && "text-muted-foreground",
           )}
         >
           <CalendarDays aria-hidden="true" className="text-muted-foreground" />
           <span className="truncate">{value ? format(value, "EEE, MMM d, yyyy") : placeholder}</span>
-          <ChevronDown aria-hidden="true" className="ml-auto size-3.5 text-muted-foreground" />
+          <ChevronDown
+            aria-hidden="true"
+            className="ml-auto size-3.5 text-muted-foreground transition-transform duration-200 group-data-[state=open]/date:rotate-180"
+          />
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
