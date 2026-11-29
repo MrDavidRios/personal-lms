@@ -53,17 +53,21 @@ function Rail({ username, signOut }: { username: string | null; signOut: () => v
             {username}
           </span>
         )}
-        <ThemeSettings />
-        {username && (
-          <Button
-            variant="ghost"
-            onClick={signOut}
-            className="h-auto w-full flex-col gap-1 py-2 text-[0.7rem] text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          >
-            <LogOut />
-            Sign out
-          </Button>
-        )}
+        <div className="flex items-center justify-center gap-1">
+          <ThemeSettings />
+          {username && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={signOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            >
+              <LogOut />
+            </Button>
+          )}
+        </div>
       </div>
     </aside>
   );
@@ -85,8 +89,15 @@ export default function App() {
             {username && <span className="text-sidebar-foreground/70">{username}</span>}
             <ThemeSettings side="bottom" />
             {username && (
-              <Button variant="outline" size="sm" onClick={signOut}>
-                Sign out
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={signOut}
+                aria-label="Sign out"
+                title="Sign out"
+                className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              >
+                <LogOut />
               </Button>
             )}
           </div>
