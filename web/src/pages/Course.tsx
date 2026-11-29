@@ -1,3 +1,4 @@
+import { LoaderCircle } from "lucide-react";
 import { Page } from "@/components/Page";
 import CourseEditor from "@/components/CourseEditor";
 import CourseView from "@/components/CourseView";
@@ -10,8 +11,11 @@ export default function CoursePage({ id }: { id: string }) {
   switch (state.status) {
     case "loading":
       return (
-        <Page>
-          <p className="text-muted-foreground">Loading…</p>
+        <Page className="grid place-items-center">
+          <div role="status">
+            <LoaderCircle aria-hidden="true" className="size-12 motion-safe:animate-spin text-muted-foreground" />
+            <span className="sr-only">Loading course…</span>
+          </div>
         </Page>
       );
     case "missing":
