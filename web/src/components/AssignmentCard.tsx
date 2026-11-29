@@ -3,38 +3,47 @@ import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleCard } from "@/components/CollapsibleCard";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
-import { REMINDER_OPTIONS, type Draft } from "@/lib/drafts";
+import { REMINDER_OPTIONS, type Draft, type TopicDraft } from "@/lib/drafts";
 import type { ReminderBefore } from "@shared/model";
 
 type Props = {
   draft: Draft;
+  topics: TopicDraft[];
+  readings: { id: string; title: string }[];
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   onChange: (draft: Draft) => void;
   onRemove: () => void;
 };
 
-export default function AssignmentCard({ draft, onChange, onRemove }: Props) {
+export default function AssignmentCard({ draft, topics, readings, open, onOpenChange, onChange, onRemove }: Props) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange({ ...draft, [key]: value });
   const idFor = (name: string) => `${draft.key}-${name}`;
+  const untitled =
+    draft.kind === "reading" ? "Untitled reading" : draft.kind === "project" ? "Untitled project" : "Untitled assignment";
 
   function toggleBefore(value: ReminderBefore, on: boolean) {
     set("remindBefore", on ? [...draft.remindBefore, value] : draft.remindBefore.filter((v) => v !== value));
   }
 
-  const reminderHelp = !draft.startDate && !draft.dueDate
-    ? "Add a start or due date to enable reminders."
-    : !draft.startDate
-      ? "Add a start date to enable the start reminder."
-      : !draft.dueDate
-        ? "Add a due date to enable due-date reminders."
-        : null;
+  function toggleReading(id: string, on: boolean) {
+    set(
+      "readingIds",
+      on ? [...new Set([...draft.readingIds, id])] : draft.readingIds.filter((readingId) => readingId !== id),
+    );
+  }
 
   return (
     <CollapsibleCard
-      title={draft.title.trim() || "Untitled assignment"}
+      title={draft.title.trim() || untitled}
       defaultOpen
+      open={open}
+      onOpenChange={onOpenChange}
       contentClassName="gap-6"
       action={
         <DropdownMenu.Root>
@@ -84,43 +93,75 @@ export default function AssignmentCard({ draft, onChange, onRemove }: Props) {
               onChange={(e) => set("link", e.target.value)}
             />
           </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={idFor("topic")}>Topic</Label>
+            <Select
+              value={draft.topicKey ?? "__none"}
+              onValueChange={(value) => set("topicKey", value === "__none" ? null : value)}
+            >
+              <SelectTrigger id={idFor("topic")} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none">No topic</SelectItem>
+                {topics.map((topic) => (
+                  <SelectItem key={topic.key} value={topic.key}>
+                    {topic.title.trim() || "Untitled topic"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </section>
+
+        {draft.kind !== "reading" && (
+          <fieldset className="rounded-xl border bg-muted/40 p-3">
+            <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Readings</legend>
+            {readings.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Add and save a reading first.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {readings.map((reading) => (
+                  <div key={reading.id} className="flex items-center gap-2">
+                    <Checkbox
+                      id={idFor(`reading-${reading.id}`)}
+                      checked={draft.readingIds.includes(reading.id)}
+                      onCheckedChange={(checked) => toggleReading(reading.id, checked === true)}
+                    />
+                    <Label htmlFor={idFor(`reading-${reading.id}`)} className="font-normal">
+                      {reading.title}
+                    </Label>
+                  </div>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        )}
 
         <section className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor={idFor("start")}>Starts</Label>
-              <Input
+              <DateTimePicker
                 id={idFor("start")}
-                type="datetime-local"
-                step={1800}
                 value={draft.startDate}
-                onChange={(e) => set("startDate", e.target.value)}
+                onChange={(value) => set("startDate", value)}
               />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor={idFor("due")}>Due</Label>
-              <Input
+              <DateTimePicker
                 id={idFor("due")}
-                type="datetime-local"
-                step={1800}
                 value={draft.dueDate}
-                onChange={(e) => set("dueDate", e.target.value)}
+                defaultTime="23:30"
+                onChange={(value) => set("dueDate", value)}
               />
             </div>
           </div>
         </section>
 
-        <fieldset
-          aria-describedby={reminderHelp ? idFor("reminder-help") : undefined}
-          className="rounded-xl border bg-muted/40 p-4 pt-5"
-        >
+        <fieldset className="rounded-xl border bg-muted/40 p-3">
           <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Remind students</legend>
-          {reminderHelp && (
-            <p id={idFor("reminder-help")} className="mb-3 text-xs text-muted-foreground">
-              {reminderHelp}
-            </p>
-          )}
           <div className="flex items-center gap-2">
             <Checkbox
               id={idFor("remind-start")}

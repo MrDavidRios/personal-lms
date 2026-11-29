@@ -3,10 +3,11 @@ import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import { resolveUser, isUuid, corsMiddleware } from "../utils";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { and, eq } from "drizzle-orm";
-import type { Course } from "../../src/db/schema";
-import { courses, enrollments } from "../../src/db/schema";
-import type { CourseDetailsDto, CourseDto, CoursePreviewDto, Role } from "@shared/model";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import type { Course, Topic } from "../../src/db/schema";
+import { courses, enrollments, topics } from "../../src/db/schema";
+import { scheduleCourseRemindersForStudent } from "../scheduling";
+import type { CourseDetailsDto, CourseDto, CoursePreviewDto, Role, TopicDto } from "@shared/model";
 
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
@@ -30,7 +31,8 @@ async function loadCourseForUser(
     id: string,
 ): Promise<AuthorizedCourse | null> {
     const { rows } = await pool.query<AuthorizedCourse>(
-        `SELECT c.internal_id, c.id, c.title, c.description, e.role
+        // pg returns snake_case here; alias internal_id so callers get internalId.
+        `SELECT c.internal_id AS "internalId", c.id, c.title, c.description, e.role
 		   FROM courses c
 		   JOIN enrollments e ON e.course_internal_id = c.internal_id
 		  WHERE c.id = $1
@@ -205,13 +207,19 @@ async function enrollStudent(
         return { created: false, role };
     }
 
-    const inserted = await db
-        .insert(enrollments)
-        .values({ userInternalId, courseInternalId, role: "student", state: "active" })
-        .onConflictDoNothing()
-        .returning({ id: enrollments.id });
+    return db.transaction(async (tx) => {
+        const inserted = await tx
+            .insert(enrollments)
+            .values({ userInternalId, courseInternalId, role: "student", state: "active" })
+            .onConflictDoNothing()
+            .returning({ id: enrollments.id });
 
-    return { created: inserted.length > 0, role: "student" };
+        if (inserted.length > 0) {
+            await scheduleCourseRemindersForStudent(tx, courseInternalId, userInternalId, new Date());
+        }
+
+        return { created: inserted.length > 0, role: "student" as const };
+    });
 }
 
 async function findCourseInternalId(id: string): Promise<bigint | null> {
@@ -286,6 +294,156 @@ app.post("/courses/:id/students", async (c) => {
 
     const result = await enrollStudent(courseInternalId, studentInternalId);
     return c.json({ id, enrolled: result.created, role: result.role }, result.created ? 201 : 200);
+});
+
+function toTopicPublic(row: Topic): TopicDto {
+    return { id: row.id, title: row.title, position: row.position };
+}
+
+async function topicTitleTaken(
+    courseInternalId: bigint,
+    title: string,
+    exceptTopicId?: string,
+): Promise<boolean> {
+    const [row] = await db
+        .select({ id: topics.id })
+        .from(topics)
+        .where(and(
+            eq(topics.courseInternalId, courseInternalId),
+            eq(sql`lower(${topics.title})`, title.toLowerCase()),
+            exceptTopicId ? ne(topics.id, exceptTopicId) : undefined,
+        ))
+        .limit(1);
+    return Boolean(row);
+}
+
+// Any active member can read the course outline.
+app.get("/courses/:courseId/topics", async (c) => {
+    const courseId = c.req.param("courseId");
+    if (!isUuid(courseId)) return c.json({ error: "bad id" }, 400);
+
+    const userInternalId = await resolveUser(db, c.req.query("username"));
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const course = await loadCourseForUser(userInternalId, courseId);
+    if (!course) return c.json({ error: "not found" }, 404);
+
+    const rows = await db
+        .select()
+        .from(topics)
+        .where(eq(topics.courseInternalId, course.internalId))
+        .orderBy(asc(topics.position), asc(topics.title));
+    return c.json({ topics: rows.map(toTopicPublic) });
+});
+
+// Create a topic (teacher only). New topics append after the current last one.
+app.post("/courses/:courseId/topics", async (c) => {
+    const courseId = c.req.param("courseId");
+    if (!isUuid(courseId)) return c.json({ error: "bad id" }, 400);
+
+    const body = await c.req.json().catch(() => null);
+
+    const userInternalId = await resolveUser(db, body?.username);
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const course = await loadCourseForUser(userInternalId, courseId);
+    if (!course) return c.json({ error: "not found" }, 404);
+    if (course.role !== "teacher") return c.json({ error: "forbidden" }, 403);
+
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    if (!title) return c.json({ error: "bad title" }, 400);
+    if (await topicTitleTaken(course.internalId, title)) {
+        return c.json({ error: "a topic with that name already exists" }, 409);
+    }
+
+    let position: number;
+    if (body?.position === undefined) {
+        const [last] = await db
+            .select({ position: topics.position })
+            .from(topics)
+            .where(eq(topics.courseInternalId, course.internalId))
+            .orderBy(desc(topics.position))
+            .limit(1);
+        position = (last?.position ?? -1) + 1;
+    } else {
+        if (!Number.isInteger(body.position) || body.position < 0) {
+            return c.json({ error: "bad position" }, 400);
+        }
+        position = body.position;
+    }
+
+    const [created] = await db
+        .insert(topics)
+        .values({ courseInternalId: course.internalId, title, position })
+        .returning();
+    return c.json(toTopicPublic(created), 201);
+});
+
+// Rename or reposition a topic (teacher only).
+app.patch("/courses/:courseId/topics/:topicId", async (c) => {
+    const courseId = c.req.param("courseId");
+    const topicId = c.req.param("topicId");
+    if (!isUuid(courseId) || !isUuid(topicId)) return c.json({ error: "bad id" }, 400);
+
+    const body = await c.req.json().catch(() => null);
+
+    const userInternalId = await resolveUser(db, body?.username);
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const course = await loadCourseForUser(userInternalId, courseId);
+    if (!course) return c.json({ error: "not found" }, 404);
+    if (course.role !== "teacher") return c.json({ error: "forbidden" }, 403);
+
+    const [existing] = await db
+        .select()
+        .from(topics)
+        .where(and(eq(topics.id, topicId), eq(topics.courseInternalId, course.internalId)));
+    if (!existing) return c.json({ error: "not found" }, 404);
+
+    const fields: Partial<Pick<Topic, "title" | "position">> = {};
+    if (body?.title !== undefined) {
+        const title = typeof body.title === "string" ? body.title.trim() : "";
+        if (!title) return c.json({ error: "bad title" }, 400);
+        if (await topicTitleTaken(course.internalId, title, topicId)) {
+            return c.json({ error: "a topic with that name already exists" }, 409);
+        }
+        fields.title = title;
+    }
+    if (body?.position !== undefined) {
+        if (!Number.isInteger(body.position) || body.position < 0) {
+            return c.json({ error: "bad position" }, 400);
+        }
+        fields.position = body.position;
+    }
+    if (!Object.keys(fields).length) return c.json({ error: "no fields to update" }, 400);
+
+    const [updated] = await db
+        .update(topics)
+        .set(fields)
+        .where(and(eq(topics.id, topicId), eq(topics.courseInternalId, course.internalId)))
+        .returning();
+    return c.json(toTopicPublic(updated));
+});
+
+// Delete a topic (teacher only). Its assignments become uncategorized.
+app.delete("/courses/:courseId/topics/:topicId", async (c) => {
+    const courseId = c.req.param("courseId");
+    const topicId = c.req.param("topicId");
+    if (!isUuid(courseId) || !isUuid(topicId)) return c.json({ error: "bad id" }, 400);
+
+    const userInternalId = await resolveUser(db, c.req.query("username"));
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const course = await loadCourseForUser(userInternalId, courseId);
+    if (!course) return c.json({ error: "not found" }, 404);
+    if (course.role !== "teacher") return c.json({ error: "forbidden" }, 403);
+
+    const deleted = await db
+        .delete(topics)
+        .where(and(eq(topics.id, topicId), eq(topics.courseInternalId, course.internalId)))
+        .returning({ id: topics.id });
+    if (!deleted.length) return c.json({ error: "not found" }, 404);
+    return c.body(null, 204);
 });
 
 app.onError((err, c) => {

@@ -7,6 +7,7 @@ export type AssignmentFieldUpdates = Partial<
 >;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T|$)/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Undefined = invalid, null = explicit null, Date = parsed ISO-8601 string.
 export function parseDate(value: unknown): Date | null | undefined {
@@ -20,8 +21,16 @@ export function parseDate(value: unknown): Date | null | undefined {
 }
 
 // Parses the fields present in body; absent fields are left out of the result.
-export function parseFields(body: any): { fields: AssignmentFieldUpdates } | { error: string } {
+export type ParsedAssignmentFields = {
+  fields: AssignmentFieldUpdates;
+  topicId?: string | null;
+  readingIds?: string[];
+};
+
+export function parseFields(body: any): ParsedAssignmentFields | { error: string } {
   const fields: AssignmentFieldUpdates = {};
+  let topicId: string | null | undefined;
+  let readingIds: string[] | undefined;
 
   if (body?.title !== undefined) {
     const title = typeof body.title === "string" ? body.title.trim() : "";
@@ -52,7 +61,22 @@ export function parseFields(body: any): { fields: AssignmentFieldUpdates } | { e
     if (!remindBefore) return { error: "bad remindBefore" };
     fields.remindBefore = remindBefore;
   }
-  return { fields };
+  if (body?.topicId !== undefined) {
+    if (body.topicId !== null && (typeof body.topicId !== "string" || !UUID.test(body.topicId))) {
+      return { error: "bad topicId" };
+    }
+    topicId = body.topicId;
+  }
+  if (body?.readingIds !== undefined) {
+    if (
+      !Array.isArray(body.readingIds) ||
+      !body.readingIds.every((id: unknown) => typeof id === "string" && UUID.test(id))
+    ) {
+      return { error: "bad readingIds" };
+    }
+    readingIds = [...new Set(body.readingIds as string[])];
+  }
+  return { fields, topicId, readingIds };
 }
 
 export function reminderOptions(

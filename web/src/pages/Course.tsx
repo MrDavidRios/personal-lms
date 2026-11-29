@@ -36,21 +36,21 @@ export default function CoursePage({ id }: { id: string }) {
     case "member":
       return (
         <div className="flex h-full min-h-0 flex-col">
-          {state.assignmentsError && (
-            <p className="shrink-0 px-4 pt-4 text-sm text-destructive sm:px-6 lg:px-8">
-              {state.assignmentsError}
+          {[state.assignmentsError, state.topicsError].filter(Boolean).map((error) => (
+            <p key={error} className="shrink-0 px-4 pt-4 text-sm text-destructive sm:px-6 lg:px-8">
+              {error}
             </p>
-          )}
+          ))}
           <div className="min-h-0 flex-1">
             {state.course.role === "teacher" ? (
               <CourseEditor
-                key={state.version}
                 course={state.course}
                 assignments={state.assignments}
+                topics={state.topics}
                 onSaved={refresh}
               />
             ) : (
-              <CourseView course={state.course} assignments={state.assignments} />
+              <CourseView course={state.course} assignments={state.assignments} topics={state.topics} />
             )}
           </div>
         </div>

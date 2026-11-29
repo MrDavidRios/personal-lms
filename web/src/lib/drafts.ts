@@ -4,6 +4,7 @@ import {
   type AssignmentFields,
   type AssignmentKind,
   type ReminderBefore,
+  type TopicDto,
 } from "@shared/model";
 
 const REMINDER_LABELS: Record<ReminderBefore, string> = {
@@ -20,11 +21,20 @@ export const REMINDER_OPTIONS = REMINDER_BEFORE_VALUES.map((value) => ({
 }));
 
 // Form state for one assignment. Dates are datetime-local strings ("" = none).
+export type TopicDraft = {
+  key: string; // stable React key, or the saved topic id
+  id?: string;
+  title: string;
+  position: number;
+};
+
 export type Draft = {
   key: string; // stable React key, also for unsaved drafts
   id?: string; // set once the assignment exists on the server
   title: string;
   kind: AssignmentKind;
+  topicKey: string | null;
+  readingIds: string[];
   description: string;
   link: string;
   startDate: string;
@@ -45,11 +55,32 @@ export function fromLocalInput(value: string): string | null {
   return value ? new Date(value).toISOString() : null;
 }
 
-export function newDraft(kind: AssignmentKind = "homework"): Draft {
+// The native datetime-local picker advances from the current value. Snap edits
+// to the nearest half hour so subsequent steps are always :00 or :30.
+export function snapToHalfHour(value: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  const minutes = date.getMinutes();
+  if (minutes < 15) {
+    date.setMinutes(0, 0, 0);
+  } else if (minutes < 45) {
+    date.setMinutes(30, 0, 0);
+  } else {
+    date.setMinutes(0, 0, 0);
+    date.setHours(date.getHours() + 1);
+  }
+  return toLocalInput(date.toISOString());
+}
+
+export function newDraft(kind: AssignmentKind = "homework", topicKey: string | null = null): Draft {
   return {
     key: crypto.randomUUID(),
     title: "",
     kind,
+    topicKey,
+    readingIds: [],
     description: "",
     link: "",
     startDate: "",
@@ -59,12 +90,22 @@ export function newDraft(kind: AssignmentKind = "homework"): Draft {
   };
 }
 
+export function newTopicDraft(position: number): TopicDraft {
+  return { key: crypto.randomUUID(), title: "", position };
+}
+
+export function toTopicDraft(t: TopicDto): TopicDraft {
+  return { key: t.id, id: t.id, title: t.title, position: t.position };
+}
+
 export function toDraft(a: AssignmentDto): Draft {
   return {
     key: a.id,
     id: a.id,
     title: a.title,
     kind: a.kind,
+    topicKey: a.topicId,
+    readingIds: [...a.readingIds].sort(),
     description: a.description ?? "",
     link: a.link ?? "",
     startDate: toLocalInput(a.startDate),
@@ -76,18 +117,37 @@ export function toDraft(a: AssignmentDto): Draft {
 
 // What gets sent to the API. Reminders that depend on a missing date are dropped,
 // so the server never rejects a draft the form let the teacher build.
-export function toFields(d: Draft): AssignmentFields {
+export function toFields(d: Draft, topicId: string | null = d.topicKey): AssignmentFields {
   const startDate = fromLocalInput(d.startDate);
   const dueDate = fromLocalInput(d.dueDate);
   return {
     title: d.title.trim(),
     kind: d.kind,
+    topicId,
+    readingIds: d.kind === "reading" ? [] : [...new Set(d.readingIds)].sort(),
     description: d.description.trim() || null,
     link: d.link.trim() || null,
     startDate,
     dueDate,
     remindAtStart: startDate ? d.remindAtStart : false,
     remindBefore: dueDate ? REMINDER_BEFORE_VALUES.filter((v) => d.remindBefore.includes(v)) : [],
+  };
+}
+
+function topicFields(t: TopicDraft) {
+  return { title: t.title.trim(), position: t.position };
+}
+
+export function planTopicSave(drafts: TopicDraft[], saved: TopicDto[]) {
+  const savedById = new Map(saved.map((topic) => [topic.id, topic]));
+  const keep = new Set(drafts.map((topic) => topic.id));
+  return {
+    create: drafts.filter((topic) => !topic.id),
+    update: drafts.filter((topic) => {
+      const original = topic.id ? savedById.get(topic.id) : undefined;
+      return original && JSON.stringify(topicFields(topic)) !== JSON.stringify(topicFields(toTopicDraft(original)));
+    }),
+    remove: saved.filter((topic) => !keep.has(topic.id)),
   };
 }
 

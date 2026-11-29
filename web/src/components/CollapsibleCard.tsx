@@ -7,6 +7,8 @@ type Props = {
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   defaultOpen?: boolean | (() => boolean);
   children: ReactNode;
   contentClassName?: string;
@@ -18,12 +20,21 @@ export function CollapsibleCard({
   title,
   description,
   action,
+  open: openProp,
+  onOpenChange,
   defaultOpen = false,
   children,
   contentClassName,
 }: Props) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const open = openProp ?? uncontrolledOpen;
   const contentId = useId();
+
+  function toggle() {
+    const next = !open;
+    if (openProp === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  }
 
   return (
     <Card className="gap-0 py-0">
@@ -32,10 +43,13 @@ export function CollapsibleCard({
           type="button"
           aria-expanded={open}
           aria-controls={contentId}
-          onClick={() => setOpen((current) => !current)}
+          onClick={toggle}
           className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-left font-medium"
         >
-          <ChevronRight aria-hidden="true" className={cn("size-4 shrink-0", open && "rotate-90")} />
+          <ChevronRight
+            aria-hidden="true"
+            className={cn("size-4 shrink-0 transition-transform duration-200", open && "rotate-90")}
+          />
           <span className="truncate">{title}</span>
         </button>
         {action}
