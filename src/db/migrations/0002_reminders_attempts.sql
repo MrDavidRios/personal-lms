@@ -3,6 +3,6 @@
 BEGIN;
 
 ALTER TABLE reminders
-    ADD COLUMN attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0);
+    ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0);
 
 COMMIT;

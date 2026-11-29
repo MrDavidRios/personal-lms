@@ -23,12 +23,15 @@ export async function resolveUser(
     db: Database | Tx,
     username: unknown,
 ): Promise<bigint | null> {
-    if (typeof username !== "string" || !username.trim()) return null;
+    // Usernames are stored with whatever casing was used at sign-up, so both
+    // sides of the comparison have to be lowercased here.
+    const name = typeof username === "string" ? username.trim().toLowerCase() : "";
+    if (!name) return null;
 
     const [row] = await db
         .select({ internalId: users.internalId })
         .from(users)
-        .where(eq(sql`lower(${users.username})`, username.trim()));
+        .where(eq(sql`lower(${users.username})`, name));
 
     return row?.internalId ?? null;
 }
