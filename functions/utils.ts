@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 import { Database, Tx } from "../src";
 import { users } from "../src/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { cors } from "hono/cors";
 
 export async function withTransaction<T>(pool: Pool, fn: (db: PoolClient) => Promise<T>): Promise<T> {
     const db = await pool.connect();
@@ -22,12 +23,15 @@ export async function resolveUser(
     db: Database | Tx,
     username: unknown,
 ): Promise<bigint | null> {
-    if (typeof username !== "string" || !username.trim()) return null;
+    // Usernames are stored with whatever casing was used at sign-up, so both
+    // sides of the comparison have to be lowercased here.
+    const name = typeof username === "string" ? username.trim().toLowerCase() : "";
+    if (!name) return null;
 
     const [row] = await db
         .select({ internalId: users.internalId })
         .from(users)
-        .where(eq(sql`lower(${users.username})`, username.trim()));
+        .where(eq(sql`lower(${users.username})`, name));
 
     return row?.internalId ?? null;
 }
@@ -35,4 +39,14 @@ export async function resolveUser(
 
 export function isUuid(value: string): boolean {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+// Browser clients call these functions directly. Allowed origins come from the
+// CORS_ORIGINS env var (comma-separated); the default is the local Vite dev server.
+export function corsMiddleware() {
+    const origins = (process.env.CORS_ORIGINS ?? "http://localhost:5173")
+        .split(",")
+        .map((o) => o.trim())
+        .filter(Boolean);
+    return cors({ origin: origins });
 }

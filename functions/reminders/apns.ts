@@ -23,6 +23,18 @@ function requiredEnv(name: string): string {
 
 let cachedToken: { value: string; issuedAt: number } | undefined;
 
+export function parseAPNsAuthKey(value: string) {
+	const normalized = value.replace(/\\n/g, "\n").trim();
+	if (normalized.startsWith("-----BEGIN")) return createPrivateKey(normalized);
+
+	// Also accept the Base64-only PKCS#8 body copied from inside a .p8 file.
+	return createPrivateKey({
+		key: Buffer.from(normalized, "base64"),
+		format: "der",
+		type: "pkcs8",
+	});
+}
+
 // Provider token: ES256 JWT signed with the .p8 auth key. `dsaEncoding: "ieee-p1363"`
 // makes the signature raw r||s, which is what JWS requires (not DER).
 function providerToken(): string {
@@ -39,11 +51,10 @@ function providerToken(): string {
 	).toString("base64url");
 	const signingInput = `${header}.${claims}`;
 
-	// The env var holds the PEM contents; tolerate newlines stored as literal "\n".
-	const pem = requiredEnv("APNS_AUTH_KEY").replace(/\\n/g, "\n");
+	const key = parseAPNsAuthKey(requiredEnv("APNS_AUTH_KEY"));
 	const signature = createSign("SHA256")
 		.update(signingInput)
-		.sign({ key: createPrivateKey(pem), dsaEncoding: "ieee-p1363" })
+		.sign({ key, dsaEncoding: "ieee-p1363" })
 		.toString("base64url");
 
 	const value = `${signingInput}.${signature}`;

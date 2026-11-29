@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import { and, asc, eq, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { resolveUser, isUuid } from "../utils";
+import { resolveUser, isUuid, corsMiddleware } from "../utils";
 import type { Tx } from "../../src";
 import type { Assignment, NewAssignment, PublicAssignment } from "../../src/db/schema";
 import { assignments, courses, enrollments, reminders } from "../../src/db/schema";
@@ -20,6 +20,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
 const db = drizzle({ client: pool });
 const app = new Hono();
+app.use("*", corsMiddleware());
 
 const KINDS: Assignment["kind"][] = ["reading", "homework", "project"];
 
