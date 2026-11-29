@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
-import { useSession } from "@/Session";
+import { errorMessage } from "@/lib/errors";
+import { useSession } from "@/session";
 
 export default function SignInPage() {
   const { signIn } = useSession();
@@ -19,7 +20,7 @@ export default function SignInPage() {
     try {
       await signIn(username);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not sign in");
+      toast.error(errorMessage(err, "Could not sign in"));
     } finally {
       setBusy(false);
     }

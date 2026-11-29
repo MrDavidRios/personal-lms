@@ -3,6 +3,11 @@ import { sql } from "drizzle-orm";
 import {
     bigint, boolean, index, integer, pgTable, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
+import {
+    ASSIGNMENT_KINDS,
+    ROLES,
+    type ReminderBefore,
+} from "@shared/model";
 
 // BIGINT GENERATED ALWAYS AS IDENTITY — bigint mode infers `bigint`,
 // number mode infers `number` [^edb3f0#118-146]; identity via
@@ -49,7 +54,7 @@ export const enrollments = pgTable("enrollments", {
         .notNull().references(() => users.internalId, { onDelete: "cascade" }),
     courseInternalId: bigint("course_internal_id", { mode: "bigint" })
         .notNull().references(() => courses.internalId, { onDelete: "cascade" }),
-    role: text("role", { enum: ["teacher", "student"] }).notNull(),
+    role: text("role", { enum: ROLES }).notNull(),
     state: text("state", { enum: ["active", "complete"] }).notNull(),
 }, (t) => [
     unique("enrollments_user_course_role_key").on(t.userInternalId, t.courseInternalId, t.role),
@@ -64,7 +69,7 @@ export const assignments = pgTable("assignments", {
     title: text("title").notNull(),
     description: text("description"),
     link: text("link"),
-    kind: text("kind", { enum: ["reading", "homework", "project"] }).notNull(),
+    kind: text("kind", { enum: ASSIGNMENT_KINDS }).notNull(),
     startDate: timestamp("start_date", { withTimezone: true }),
     dueDate: timestamp("due_date", { withTimezone: true }),
     remindAtStart: boolean("remind_at_start").notNull().default(false),
@@ -132,10 +137,4 @@ export type AssignmentKind = Assignment["kind"];          // "reading" | "homewo
 export type ProgressState = AssignmentProgress["state"];  // "incomplete" | "complete"
 export type ReminderStatus = Reminder["status"];          // "pending" | "sent" | "cancelled"
 
-// ── API shapes (what is safe to send to the client) ───────────────────────
-export type ReminderBefore = "1w" | "3d" | "24h" | "1h";
-export type PublicAssignment = Pick<
-    Assignment,
-    "id" | "title" | "description" | "link" | "kind" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore"
->;
-export type PublicCourse = Pick<Course, "id" | "title" | "description">;
+// HTTP DTOs live in shared/model.ts; database rows and wire formats stay separate.

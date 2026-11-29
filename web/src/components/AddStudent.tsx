@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { api } from "@/lib/api";
-import { useUsername } from "@/Session";
+import { errorMessage } from "@/lib/errors";
+import { useUsername } from "@/session";
 
 export default function AddStudent({ courseId }: { courseId: string }) {
   const username = useUsername();
@@ -23,7 +24,7 @@ export default function AddStudent({ courseId }: { courseId: string }) {
       else toast.success(`${name} is already a student`);
       setStudent("");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not add student");
+      toast.error(errorMessage(err, "Could not add student"));
     } finally {
       setBusy(false);
     }

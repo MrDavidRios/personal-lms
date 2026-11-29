@@ -1,6 +1,6 @@
 import { connect, constants as h2, type ClientHttp2Session } from "node:http2";
 import { createPrivateKey, createSign } from "node:crypto";
-import { APNsEnvironment } from "../types";
+import type { APNsEnvironment } from "../../src/db/schema";
 
 export type PushResult =
 	| { ok: true }
