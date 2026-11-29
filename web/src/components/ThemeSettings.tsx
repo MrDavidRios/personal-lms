@@ -1,4 +1,4 @@
-import { Check, Monitor, Moon, Settings, Sun } from "lucide-react";
+import { Monitor, Moon, Settings, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/Button";
@@ -28,7 +28,7 @@ export function ThemeSettings({
           aria-label="Settings"
           title="Settings"
           className={cn(
-            "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground",
             className,
           )}
         >
@@ -51,13 +51,10 @@ export function ThemeSettings({
               <DropdownMenu.RadioItem
                 key={value}
                 value={value}
-                className="relative flex cursor-default items-center gap-2 rounded-lg px-2 py-2 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground"
+                className="relative flex cursor-default items-center gap-2 rounded-lg px-2 py-2 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground data-[state=checked]:bg-accent-soft data-[state=checked]:text-accent-foreground"
               >
                 <Icon aria-hidden="true" className="size-4" />
                 {label}
-                <DropdownMenu.ItemIndicator className="ml-auto">
-                  <Check aria-hidden="true" className="size-4" />
-                </DropdownMenu.ItemIndicator>
               </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>
