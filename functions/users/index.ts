@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
+import { corsMiddleware } from "../utils";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
 
 const app = new Hono();
+app.use("*", corsMiddleware());
 
 // GET /users?username=foo -> 200 if exists, 404 if not
 app.get("/users", async (c) => {

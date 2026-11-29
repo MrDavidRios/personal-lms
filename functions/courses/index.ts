@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
-import { resolveUser, isUuid } from "../utils";
+import { resolveUser, isUuid, corsMiddleware } from "../utils";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import type { Course, PublicCourse } from '../../src/db/schema'
@@ -12,6 +12,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
 const db = drizzle({ client: pool });
 const app = new Hono();
+app.use("*", corsMiddleware());
 
 type AuthorizedCourse = Course & { role: "teacher" | "student" };
 
@@ -42,11 +43,14 @@ app.get("/courses", async (c) => {
     const userInternalId = await resolveUser(db, c.req.query("username"));
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
-    const { rows } = await pool.query<PublicCourse>(
-        `SELECT c.id, c.title, c.description
+    // A user holding both roles in a course is reported as its teacher.
+    const { rows } = await pool.query<PublicCourse & { role: "teacher" | "student" }>(
+        `SELECT c.id, c.title, c.description,
+		        CASE WHEN bool_or(e.role = 'teacher') THEN 'teacher' ELSE 'student' END AS role
 		   FROM courses c
 		   JOIN enrollments e ON e.course_internal_id = c.internal_id
 		  WHERE e.user_internal_id = $1 AND e.state = 'active'
+		  GROUP BY c.internal_id
 		  ORDER BY c.title ASC`,
         [userInternalId],
     );
@@ -108,7 +112,7 @@ app.get("/courses/:id", async (c) => {
     const course = await loadCourseForUser(userInternalId, id);
     if (!course) return c.json({ error: "not found" }, 404);
 
-    return c.json(toPublic(course));
+    return c.json({ ...toPublic(course), role: course.role });
 });
 
 // Edit a course (teacher only). Partial update: send only fields to change.
