@@ -32,7 +32,7 @@ export function ThemeSettings({
             className,
           )}
         >
-          <Settings />
+          <Settings className="size-5" />
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
