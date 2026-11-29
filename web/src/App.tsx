@@ -4,6 +4,7 @@ import { Page } from "@/components/Page";
 import { ThemeSettings } from "@/components/ThemeSettings";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useSession } from "@/session";
 import CoursePage from "@/pages/Course";
 import CoursesPage from "@/pages/Courses";
@@ -13,6 +14,15 @@ import SignInPage from "@/pages/SignIn";
 function CourseRoute() {
   const { id = "" } = useParams();
   return <CoursePage key={id} id={id} />;
+}
+
+function NotFound() {
+  useDocumentTitle("Page not found");
+  return (
+    <Page>
+      <p className="text-muted-foreground">Page not found.</p>
+    </Page>
+  );
 }
 
 // Canvas-style icon rail on the left; the content area owns the rest of the
@@ -108,14 +118,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<CoursesPage />} />
               <Route path="/courses/:id" element={<CourseRoute />} />
-              <Route
-                path="*"
-                element={
-                  <Page>
-                    <p className="text-muted-foreground">Page not found.</p>
-                  </Page>
-                }
-              />
+              <Route path="*" element={<NotFound />} />
             </Routes>
           ) : (
             // Signing in keeps the URL, so a course link opens right after.
