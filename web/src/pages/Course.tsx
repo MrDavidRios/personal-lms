@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { LoadingState } from "@/components/LoadingState";
 import { Page } from "@/components/Page";
 import CourseEditor from "@/components/CourseEditor";
@@ -5,6 +6,7 @@ import CourseView from "@/components/CourseView";
 import JoinPreview from "@/components/JoinPreview";
 import { useCourse, type CourseState } from "@/hooks/useCourse";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import type { AssignmentDto, CourseDto, Role, TopicDto } from "@shared/model";
 
 function pageTitle(state: CourseState): string | null {
   switch (state.status) {
@@ -19,6 +21,40 @@ function pageTitle(state: CourseState): string | null {
     case "loading":
       return null;
   }
+}
+
+type MemberProps = {
+  course: CourseDto;
+  assignments: AssignmentDto[];
+  topics: TopicDto[];
+  onSaved: () => Promise<void>;
+};
+
+// One person can teach a course and take it. The editor keeps unsaved drafts in
+// local state, so it only hands over to the member view while it is clean.
+function CourseMember({ course, assignments, topics, onSaved }: MemberProps) {
+  const [view, setView] = useState<Role>(() => (course.roles.includes("teacher") ? "teacher" : "student"));
+
+  if (view === "teacher") {
+    return (
+      <CourseEditor
+        course={course}
+        assignments={assignments}
+        topics={topics}
+        onSaved={onSaved}
+        onSwitchView={course.roles.includes("student") ? () => setView("student") : undefined}
+      />
+    );
+  }
+
+  return (
+    <CourseView
+      course={course}
+      assignments={assignments}
+      topics={topics}
+      onSwitchView={course.roles.includes("teacher") ? () => setView("teacher") : undefined}
+    />
+  );
 }
 
 export default function CoursePage({ id }: { id: string }) {
@@ -59,16 +95,12 @@ export default function CoursePage({ id }: { id: string }) {
             </p>
           ))}
           <div className="min-h-0 flex-1">
-            {state.course.role === "teacher" ? (
-              <CourseEditor
-                course={state.course}
-                assignments={state.assignments}
-                topics={state.topics}
-                onSaved={refresh}
-              />
-            ) : (
-              <CourseView course={state.course} assignments={state.assignments} topics={state.topics} />
-            )}
+            <CourseMember
+              course={state.course}
+              assignments={state.assignments}
+              topics={state.topics}
+              onSaved={refresh}
+            />
           </div>
         </div>
       );

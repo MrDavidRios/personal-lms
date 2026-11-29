@@ -7,6 +7,7 @@ import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import type { Course, Topic } from "../../src/db/schema";
 import { courses, enrollments, topics } from "../../src/db/schema";
 import { scheduleCourseRemindersForStudent } from "../scheduling";
+import { orderedRoles } from "./roles";
 import type { CourseDetailsDto, CourseDto, CoursePreviewDto, Role, TopicDto } from "@shared/model";
 
 
@@ -16,7 +17,7 @@ const db = drizzle({ client: pool });
 const app = new Hono();
 app.use("*", corsMiddleware());
 
-type AuthorizedCourse = Course & { role: Role };
+type AuthorizedCourse = Course & { role: Role; roles: Role[] };
 
 function toPublic(row: Course): CourseDetailsDto {
     return { id: row.id, title: row.title, description: row.description };
@@ -24,25 +25,41 @@ function toPublic(row: Course): CourseDetailsDto {
 
 // Load a course and confirm the user is enrolled in it, in one query.
 // Returns null if the course doesn't exist or the user isn't enrolled.
-// A person can hold both roles (e.g. a teacher who was also added as a
-// student), so the teacher role wins explicitly instead of taking rows[0].
+// A person can hold both roles (a teacher who also joined as a student), so the
+// rows are aggregated and the teacher role stays the one authorization uses.
 async function loadCourseForUser(
     userInternalId: bigint,
     id: string,
 ): Promise<AuthorizedCourse | null> {
-    const { rows } = await pool.query<AuthorizedCourse>(
+    const { rows } = await pool.query<Course & { roles: Role[] }>(
         // pg returns snake_case here; alias internal_id so callers get internalId.
-        `SELECT c.internal_id AS "internalId", c.id, c.title, c.description, e.role
+        `SELECT c.internal_id AS "internalId", c.id, c.title, c.description,
+		        array_agg(e.role ORDER BY (e.role = 'teacher') DESC) AS roles
 		   FROM courses c
 		   JOIN enrollments e ON e.course_internal_id = c.internal_id
 		  WHERE c.id = $1
 		    AND e.user_internal_id = $2
 		    AND e.state = 'active'
-		  ORDER BY (e.role = 'teacher') DESC
-		  LIMIT 1`,
+		  GROUP BY c.internal_id`,
         [id, userInternalId],
     );
-    return rows[0] ?? null;
+    const row = rows[0];
+    if (!row) return null;
+    const roles = orderedRoles(row.roles);
+    return { ...row, roles, role: roles.includes("teacher") ? "teacher" : "student" };
+}
+
+// The roles a user holds in one course, teacher first.
+async function rolesForUser(courseInternalId: bigint, userInternalId: bigint): Promise<Role[]> {
+    const rows = await db
+        .select({ role: enrollments.role })
+        .from(enrollments)
+        .where(and(
+            eq(enrollments.courseInternalId, courseInternalId),
+            eq(enrollments.userInternalId, userInternalId),
+            eq(enrollments.state, "active"),
+        ));
+    return orderedRoles(rows.map((row) => row.role));
 }
 
 // List courses the user is enrolled in
@@ -50,10 +67,10 @@ app.get("/courses", async (c) => {
     const userInternalId = await resolveUser(db, c.req.query("username"));
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
-    // A user holding both roles in a course is reported as its teacher.
+    // A user can hold both roles in a course; the teacher role comes first.
     const { rows } = await pool.query<CourseDto>(
         `SELECT c.id, c.title, c.description,
-		        CASE WHEN bool_or(e.role = 'teacher') THEN 'teacher' ELSE 'student' END AS role
+		        array_agg(e.role ORDER BY (e.role = 'teacher') DESC) AS roles
 		   FROM courses c
 		   JOIN enrollments e ON e.course_internal_id = c.internal_id
 		  WHERE e.user_internal_id = $1 AND e.state = 'active'
@@ -61,7 +78,7 @@ app.get("/courses", async (c) => {
 		  ORDER BY c.title ASC`,
         [userInternalId],
     );
-    return c.json({ courses: rows });
+    return c.json({ courses: rows.map((row) => ({ ...row, roles: orderedRoles(row.roles) })) });
 });
 
 // Create a course; creator becomes teacher, atomically
@@ -119,7 +136,7 @@ app.get("/courses/:id", async (c) => {
     const course = await loadCourseForUser(userInternalId, id);
     if (!course) return c.json({ error: "not found" }, 404);
 
-    return c.json({ ...toPublic(course), role: course.role });
+    return c.json({ ...toPublic(course), roles: course.roles });
 });
 
 // Edit a course (teacher only). Partial update: send only fields to change.
@@ -183,31 +200,16 @@ app.delete("/courses/:id", async (c) => {
     return c.body(null, 204);
 });
 
-// Enroll a user as an active student, unless they are already in the course.
-// Never adds a second enrollment: a teacher re-added as a student would make
-// their role depend on row order (the unique key is per role, so both rows are
-// valid). Returns the role they ended up with.
-type Enrolled = { created: boolean; role: Role };
+// Give a user the student role. A teacher can hold both roles, so an existing
+// enrollment no longer blocks the insert: the unique key is per role, and the
+// student row is what earns reminders. Returns every role they now hold.
+type Enrolled = { created: boolean; roles: Role[] };
 
 async function enrollStudent(
     courseInternalId: bigint,
     userInternalId: bigint,
 ): Promise<Enrolled> {
-    const existing = await db
-        .select({ role: enrollments.role })
-        .from(enrollments)
-        .where(and(
-            eq(enrollments.courseInternalId, courseInternalId),
-            eq(enrollments.userInternalId, userInternalId),
-            eq(enrollments.state, "active"),
-        ));
-
-    if (existing.length > 0) {
-        const role = existing.some((e) => e.role === "teacher") ? "teacher" : "student";
-        return { created: false, role };
-    }
-
-    return db.transaction(async (tx) => {
+    const created = await db.transaction(async (tx) => {
         const inserted = await tx
             .insert(enrollments)
             .values({ userInternalId, courseInternalId, role: "student", state: "active" })
@@ -218,8 +220,10 @@ async function enrollStudent(
             await scheduleCourseRemindersForStudent(tx, courseInternalId, userInternalId, new Date());
         }
 
-        return { created: inserted.length > 0, role: "student" as const };
+        return inserted.length > 0;
     });
+
+    return { created, roles: await rolesForUser(courseInternalId, userInternalId) };
 }
 
 async function findCourseInternalId(id: string): Promise<bigint | null> {
@@ -269,7 +273,7 @@ app.post("/courses/:id/join", async (c) => {
     if (!courseInternalId) return c.json({ error: "not found" }, 404);
 
     const result = await enrollStudent(courseInternalId, userInternalId);
-    return c.json({ id, joined: result.created, role: result.role }, result.created ? 201 : 200);
+    return c.json({ id, joined: result.created, roles: result.roles }, result.created ? 201 : 200);
 });
 
 // Teacher enrolls a student by username. `username` is the acting teacher.
@@ -293,7 +297,7 @@ app.post("/courses/:id/students", async (c) => {
     if (!courseInternalId) return c.json({ error: "not found" }, 404);
 
     const result = await enrollStudent(courseInternalId, studentInternalId);
-    return c.json({ id, enrolled: result.created, role: result.role }, result.created ? 201 : 200);
+    return c.json({ id, enrolled: result.created, roles: result.roles }, result.created ? 201 : 200);
 });
 
 function toTopicPublic(row: Topic): TopicDto {

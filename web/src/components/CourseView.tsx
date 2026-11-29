@@ -1,5 +1,7 @@
+import { Pencil } from "lucide-react";
 import { Page } from "@/components/Page";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { formatDateTime } from "@/lib/format";
 import type { AssignmentDto, CourseDto, TopicDto } from "@shared/model";
@@ -8,6 +10,8 @@ type Props = {
   course: CourseDto;
   assignments: AssignmentDto[];
   topics: TopicDto[];
+  /** Offered only to a person who also teaches this course. */
+  onSwitchView?: () => void;
 };
 
 function AssignmentCardItem({
@@ -64,7 +68,7 @@ function AssignmentGrid({
 }
 
 // Read-only view for students.
-export default function CourseView({ course, assignments, topics }: Props) {
+export default function CourseView({ course, assignments, topics, onSwitchView }: Props) {
   const readingsById = new Map(
     assignments.filter((assignment) => assignment.kind === "reading").map((assignment) => [assignment.id, assignment]),
   );
@@ -84,6 +88,11 @@ export default function CourseView({ course, assignments, topics }: Props) {
       <header className="lg:sticky lg:top-0">
         <h1 className="text-2xl font-semibold">{course.title}</h1>
         {course.description && <p className="mt-1 text-muted-foreground">{course.description}</p>}
+        {onSwitchView && (
+          <Button variant="outline" size="sm" className="mt-3" onClick={onSwitchView}>
+            <Pencil aria-hidden="true" /> Teacher view
+          </Button>
+        )}
       </header>
       <section className="flex min-w-0 flex-col gap-6">
         {assignments.length === 0 && <p className="text-muted-foreground">No assignments yet.</p>}
