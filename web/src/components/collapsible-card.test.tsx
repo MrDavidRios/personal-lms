@@ -124,3 +124,20 @@ test("an editable title drops out of the body, leaving one title control", () =>
   expect(open.match(/aria-label="Assignment title"/g)).toHaveLength(1);
   expect(open).not.toContain(">Title</");
 });
+
+test("a static card shows its body without a toggle", () => {
+  const child = createElement("input", { id: "y" });
+  const html = renderToStaticMarkup(
+    createElement(CollapsibleCard, {
+      title: "Course details",
+      defaultOpen: false,
+      collapsible: false,
+      children: child,
+    }),
+  );
+
+  expect(html).toContain("Course details");
+  expect(html).toContain('<input id="y"');
+  expect(html).not.toContain("aria-expanded");
+  expect(html).not.toContain("Expand section");
+});
