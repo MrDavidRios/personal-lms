@@ -21,6 +21,11 @@ describe("newDraft", () => {
     expect(d.remindBefore).toEqual(["24h"]);
     expect(d.id).toBeUndefined();
   });
+
+  test("uses the kind of the active tab", () => {
+    expect(newDraft("reading").kind).toBe("reading");
+    expect(newDraft("project").kind).toBe("project");
+  });
 });
 
 describe("toFields", () => {

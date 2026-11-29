@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { newDraft, planSave, toDraft, toFields, type Draft } from "@/lib/drafts";
 import { errorMessage } from "@/lib/errors";
 import { useUsername } from "@/session";
-import type { AssignmentDto, CourseDto } from "@shared/model";
+import type { AssignmentDto, AssignmentKind, CourseDto } from "@shared/model";
 
 type Options = {
   course: CourseDto;
@@ -24,9 +24,15 @@ export function useCourseEditor({ course, assignments, onSaved }: Options) {
   const detailsChanged = title.trim() !== course.title || (description.trim() || null) !== course.description;
   const plan = planSave(drafts, assignments);
   const dirty = detailsChanged || plan.create.length + plan.update.length + plan.remove.length > 0;
+  const changeSummary = [
+    detailsChanged ? "Course details" : null,
+    plan.create.length ? `${plan.create.length} new` : null,
+    plan.update.length ? `${plan.update.length} edited` : null,
+    plan.remove.length ? `${plan.remove.length} removed` : null,
+  ].filter(Boolean).join(" · ");
 
-  function addDraft() {
-    setDrafts((current) => [...current, newDraft()]);
+  function addDraft(kind: AssignmentKind = "homework") {
+    setDrafts((current) => [...current, newDraft(kind)]);
   }
 
   function updateDraft(key: string, next: Draft) {
@@ -35,6 +41,12 @@ export function useCourseEditor({ course, assignments, onSaved }: Options) {
 
   function removeDraft(key: string) {
     setDrafts((current) => current.filter((draft) => draft.key !== key));
+  }
+
+  function discard() {
+    setTitle(course.title);
+    setDescription(course.description ?? "");
+    setDrafts(assignments.map(toDraft));
   }
 
   async function save() {
@@ -74,6 +86,8 @@ export function useCourseEditor({ course, assignments, onSaved }: Options) {
     drafts,
     saving,
     dirty,
+    changeSummary,
+    discard,
     setTitle,
     setDescription,
     addDraft,
