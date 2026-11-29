@@ -1,16 +1,26 @@
-import { ArrowLeft, BookOpen, ClipboardList, FolderKanban, Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ClipboardList,
+  FolderKanban,
+  Plus,
+} from "lucide-react";
 import { Tabs } from "radix-ui";
 import { useState } from "react";
 import { Link } from "react-router";
 import AssignmentCard from "@/components/AssignmentCard";
 import CourseSharing from "@/components/CourseSharing";
+import CourseTopics from "@/components/CourseTopics";
 import { EditorSettingsCard } from "@/components/EditorSettingsCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { useCourseEditor } from "@/hooks/useCourseEditor";
-import type { AssignmentDto, AssignmentKind, CourseDto } from "@shared/model";
+import type { Draft } from "@/lib/drafts";
+import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
 
 const TABS = [
   {
@@ -39,16 +49,80 @@ const TABS = [
 type Props = {
   course: CourseDto;
   assignments: AssignmentDto[];
+  topics: TopicDto[];
   onSaved: () => Promise<void>;
 };
 
 // Teacher view. State and persistence are handled by useCourseEditor.
-export default function CourseEditor({ course, assignments, onSaved }: Props) {
-  const editor = useCourseEditor({ course, assignments, onSaved });
+export default function CourseEditor({ course, assignments, topics, onSaved }: Props) {
+  const editor = useCourseEditor({ course, assignments, topics, onSaved });
   const [activeKind, setActiveKind] = useState<AssignmentKind>(
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
   );
   const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.kind === activeKind));
+  const savedReadings = editor.drafts
+    .filter((draft) => draft.kind === "reading" && draft.id)
+    .map((draft) => ({ id: draft.id!, title: draft.title.trim() || "Untitled reading" }));
+
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const isOpen = (key: string) => !collapsed.has(key);
+
+  function setDraftOpen(key: string, open: boolean) {
+    setCollapsed((current) => {
+      if (current.has(key) === !open) return current;
+      const next = new Set(current);
+      if (open) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function setAllOpen(keys: string[], open: boolean) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      for (const key of keys) {
+        if (open) next.delete(key);
+        else next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function renderGroup(id: string, title: string | null, groupDrafts: Draft[]) {
+    const allCollapsed = groupDrafts.every((draft) => !isOpen(draft.key));
+    const toggleLabel = allCollapsed ? "Expand all" : "Collapse all";
+    return (
+      <section key={id} className="flex flex-col">
+        <div className="sticky top-0 z-10 -mx-4 mb-2 flex min-h-9 items-center justify-between gap-2 bg-background px-4 pt-1 pb-1 sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
+          {title && <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto text-muted-foreground active:translate-y-0! active:bg-border"
+            onClick={() => setAllOpen(groupDrafts.map((draft) => draft.key), allCollapsed)}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+          >
+            {allCollapsed ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" />}
+          </Button>
+        </div>
+        <div className="flex flex-col gap-2">
+          {groupDrafts.map((draft) => (
+            <AssignmentCard
+              key={draft.key}
+              draft={draft}
+              topics={editor.topicDrafts}
+              readings={savedReadings}
+              open={isOpen(draft.key)}
+              onOpenChange={(open) => setDraftOpen(draft.key, open)}
+              onChange={(next) => editor.updateDraft(draft.key, next)}
+              onRemove={() => editor.removeDraft(draft.key)}
+            />
+          ))}
+        </div>
+      </section>
+    );
+  }
 
   return (
     // Only the form area scrolls; course context and save actions stay visible.
@@ -70,8 +144,8 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mx-auto w-full max-w-7xl">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-7xl py-6">
           <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start lg:gap-8">
             <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
               <EditorSettingsCard title="Course details" description="This information is visible to course members.">
@@ -90,6 +164,13 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
                   </div>
                 </div>
               </EditorSettingsCard>
+
+              <CourseTopics
+                topics={editor.topicDrafts}
+                onAdd={editor.addTopic}
+                onUpdate={editor.updateTopic}
+                onRemove={editor.removeTopic}
+              />
 
               <CourseSharing courseId={course.id} />
             </aside>
@@ -147,14 +228,27 @@ export default function CourseEditor({ course, assignments, onSaved }: Props) {
                         </div>
                       ) : (
                         <>
-                          {drafts.map((draft) => (
-                            <AssignmentCard
-                              key={draft.key}
-                              draft={draft}
-                              onChange={(next) => editor.updateDraft(draft.key, next)}
-                              onRemove={() => editor.removeDraft(draft.key)}
-                            />
-                          ))}
+                          {editor.topicDrafts.map((topic) => {
+                            const topicAssignments = drafts.filter((draft) => draft.topicKey === topic.key);
+                            if (!topicAssignments.length) return null;
+                            return renderGroup(
+                              `topic-${topic.key}`,
+                              topic.title.trim() || "Untitled topic",
+                              topicAssignments,
+                            );
+                          })}
+                          {(() => {
+                            const knownKeys = new Set(editor.topicDrafts.map((topic) => topic.key));
+                            const uncategorized = drafts.filter(
+                              (draft) => !draft.topicKey || !knownKeys.has(draft.topicKey),
+                            );
+                            if (!uncategorized.length) return null;
+                            return renderGroup(
+                              "uncategorized",
+                              editor.topicDrafts.length > 0 ? "Uncategorized" : null,
+                              uncategorized,
+                            );
+                          })()}
                           <Button
                             variant="outline"
                             onClick={() => editor.addDraft(tab.kind)}

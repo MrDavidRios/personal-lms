@@ -1,5 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { parseDate } from "./parse-fields";
+import { parseDate, parseFields } from "./parse-fields";
+
+const TOPIC_ID = "11111111-1111-4111-8111-111111111111";
+const READING_ID = "22222222-2222-4222-8222-222222222222";
+
+describe("parseFields", () => {
+  test("accepts a topic and collapses duplicate reading links", () => {
+    const parsed = parseFields({ topicId: TOPIC_ID, readingIds: [READING_ID, READING_ID] });
+    expect(parsed).toEqual({ fields: {}, topicId: TOPIC_ID, readingIds: [READING_ID] });
+  });
+
+  test("passes an explicit null topic through", () => {
+    expect(parseFields({ topicId: null })).toEqual({ fields: {}, topicId: null, readingIds: undefined });
+  });
+
+  test("rejects malformed topic and reading ids", () => {
+    expect(parseFields({ topicId: "nope" })).toEqual({ error: "bad topicId" });
+    expect(parseFields({ readingIds: ["nope"] })).toEqual({ error: "bad readingIds" });
+    expect(parseFields({ readingIds: "nope" })).toEqual({ error: "bad readingIds" });
+  });
+});
 
 describe("parseDate", () => {
   test("rejects unparseable strings", () => {

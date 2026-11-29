@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { fromLocalInput, newDraft, planSave, toDraft, toFields, toLocalInput } from "./drafts";
-import type { AssignmentDto } from "@shared/model";
+import {
+  fromLocalInput,
+  newDraft,
+  newTopicDraft,
+  planSave,
+  planTopicSave,
+  toDraft,
+  snapToHalfHour,
+  toFields,
+  toLocalInput,
+  toTopicDraft,
+} from "./drafts";
+import type { AssignmentDto, TopicDto } from "@shared/model";
 
 const saved: AssignmentDto = {
   id: "a1",
@@ -12,7 +23,11 @@ const saved: AssignmentDto = {
   dueDate: "2026-12-05T15:00:00.000Z",
   remindAtStart: true,
   remindBefore: ["24h"],
+  topicId: null,
+  readingIds: [],
 };
+
+const savedTopic: TopicDto = { id: "t1", title: "Fractions", position: 0 };
 
 describe("newDraft", () => {
   test("defaults to a homework with the 24h reminder", () => {
@@ -26,6 +41,12 @@ describe("newDraft", () => {
     expect(newDraft("reading").kind).toBe("reading");
     expect(newDraft("project").kind).toBe("project");
   });
+
+  test("starts uncategorized with no linked readings", () => {
+    const d = newDraft();
+    expect(d.topicKey).toBeNull();
+    expect(d.readingIds).toEqual([]);
+  });
 });
 
 describe("toFields", () => {
@@ -35,6 +56,18 @@ describe("toFields", () => {
     expect(f.title).toBe("Chapter 2");
     expect(f.description).toBeNull();
     expect(f.link).toBeNull();
+  });
+
+  test("includes the topic and sorted reading links", () => {
+    const d = { ...toDraft(saved), kind: "homework" as const, topicKey: "t1", readingIds: ["r2", "r1", "r2"] };
+    const f = toFields(d);
+    expect(f.topicId).toBe("t1");
+    expect(f.readingIds).toEqual(["r1", "r2"]);
+  });
+
+  test("readings never link to other readings", () => {
+    const d = { ...toDraft(saved), readingIds: ["r1"] };
+    expect(toFields(d).readingIds).toEqual([]);
   });
 
   test("drops reminders that need a date the draft does not have", () => {
@@ -54,6 +87,28 @@ describe("local datetime inputs", () => {
   test("blank means no date", () => {
     expect(fromLocalInput("")).toBeNull();
     expect(toLocalInput(null)).toBe("");
+  });
+  test("snaps to the nearest half hour", () => {
+    expect(snapToHalfHour("2026-12-05T15:07")).toBe("2026-12-05T15:00");
+    expect(snapToHalfHour("2026-12-05T15:22")).toBe("2026-12-05T15:30");
+    expect(snapToHalfHour("2026-12-05T15:48")).toBe("2026-12-05T16:00");
+  });
+});
+
+describe("topics", () => {
+  test("round-trips a saved topic", () => {
+    expect(toTopicDraft(savedTopic)).toEqual({ key: "t1", id: "t1", title: "Fractions", position: 0 });
+  });
+
+  test("plans creates, renames, and removals", () => {
+    const added = newTopicDraft(1);
+    const renamed = { ...toTopicDraft(savedTopic), title: "Fractions & decimals" };
+    expect(planTopicSave([renamed, added], [savedTopic])).toEqual({
+      create: [added],
+      update: [renamed],
+      remove: [],
+    });
+    expect(planTopicSave([], [savedTopic]).remove).toEqual([savedTopic]);
   });
 });
 

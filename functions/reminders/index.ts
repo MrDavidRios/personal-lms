@@ -39,13 +39,15 @@ type ReminderGroup = {
 
 type DispatchOutcome = {
 	delivered: Reminder["internalId"][];
-	undelivered: Reminder["internalId"][];
+	retryLater: Reminder["internalId"][];
+	skipped: Reminder["internalId"][]; // no active devices: nothing to send, don't retry
 	deadDeviceIds: DeviceToken["internalId"][];
 };
 
 type RunSummary = {
 	sent: number;
 	retryLater: number;
+	skipped: number;
 	invalidatedDevices: number;
 };
 
@@ -75,16 +77,17 @@ async function runReminderSweep(invocationId: string): Promise<RunSummary> {
 			const due = await loadDueReminders(tx);
 			if (due.length === 0) {
 				console.log("no reminders due", { invocationId });
-				return { sent: 0, retryLater: 0, invalidatedDevices: 0 };
+				return { sent: 0, retryLater: 0, skipped: 0, invalidatedDevices: 0 };
 			}
 
 			console.log("deploying notifications", { invocationId, count: due.length });
 			const outcome = await notifyDevices(due, apnsClient, invocationId);
-			await recordOutcomes(tx, due, outcome);
+			await recordOutcomes(tx, outcome);
 
 			return {
 				sent: outcome.delivered.length,
-				retryLater: outcome.undelivered.length,
+				retryLater: outcome.retryLater.length,
+				skipped: outcome.skipped.length,
 				invalidatedDevices: outcome.deadDeviceIds.length,
 			};
 		});
@@ -169,7 +172,6 @@ function toDeviceTarget(row: DueRow): DeviceTarget | null {
 
 async function recordOutcomes(
 	tx: Tx,
-	due: ReminderGroup[],
 	outcome: DispatchOutcome,
 ): Promise<void> {
 	if (outcome.deadDeviceIds.length > 0) {
@@ -179,17 +181,26 @@ async function recordOutcomes(
 			.where(inArray(deviceTokens.internalId, outcome.deadDeviceIds));
 	}
 
-	// Every due reminder counts an attempt; only delivered ones leave 'pending'.
-	await tx
-		.update(reminders)
-		.set({ attempts: sql`${reminders.attempts} + 1` })
-		.where(inArray(reminders.internalId, due.map((r) => r.internalId)));
+	const attempted = [...outcome.delivered, ...outcome.retryLater];
+	if (attempted.length > 0) {
+		await tx
+			.update(reminders)
+			.set({ attempts: sql`${reminders.attempts} + 1` })
+			.where(inArray(reminders.internalId, attempted));
+	}
 
 	if (outcome.delivered.length > 0) {
 		await tx
 			.update(reminders)
 			.set({ status: "sent" })
 			.where(inArray(reminders.internalId, outcome.delivered));
+	}
+
+	if (outcome.skipped.length > 0) {
+		await tx
+			.update(reminders)
+			.set({ status: "cancelled" })
+			.where(inArray(reminders.internalId, outcome.skipped));
 	}
 }
 
@@ -200,17 +211,16 @@ async function notifyDevices(
 	apns: APNsClient,
 	invocationId: string,
 ): Promise<DispatchOutcome> {
-	const outcome: DispatchOutcome = { delivered: [], undelivered: [], deadDeviceIds: [] };
+	const outcome: DispatchOutcome = { delivered: [], retryLater: [], skipped: [], deadDeviceIds: [] };
 
 	for (const reminder of remindersDue) {
-		// No active devices: nothing can be delivered, so there is nothing to retry.
 		if (reminder.devices.length === 0) {
-			outcome.delivered.push(reminder.internalId);
+			outcome.skipped.push(reminder.internalId);
 			continue;
 		}
 		const result = await notifyOneReminder(reminder, apns, invocationId);
 		outcome.deadDeviceIds.push(...result.deadDeviceIds);
-		(result.delivered ? outcome.delivered : outcome.undelivered).push(reminder.internalId);
+		(result.delivered ? outcome.delivered : outcome.retryLater).push(reminder.internalId);
 	}
 	return outcome;
 }

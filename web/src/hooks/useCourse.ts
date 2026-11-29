@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useSession, useUsername } from "@/session";
-import type { AssignmentDto, CourseDto, CoursePreviewDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, CoursePreviewDto, TopicDto } from "@shared/model";
 
 export type CourseState =
   | { status: "loading" }
@@ -10,9 +10,10 @@ export type CourseState =
       status: "member";
       course: CourseDto;
       assignments: AssignmentDto[];
-      // The course can render even when its assignment request fails.
+      topics: TopicDto[];
+      // The course can render even when one of these requests fails.
       assignmentsError: string | null;
-      version: number;
+      topicsError: string | null;
     }
   | { status: "preview"; preview: CoursePreviewDto }
   | { status: "missing" }
@@ -51,18 +52,30 @@ export function useCourse(id: string) {
       return preview(err);
     }
 
+    let assignments: AssignmentDto[] = [];
+    let assignmentsError: string | null = null;
     try {
-      const assignments = await api.listAssignments(username, id);
-      return { status: "member", course, assignments, assignmentsError: null, version: Date.now() };
+      assignments = await api.listAssignments(username, id);
     } catch (err) {
-      return {
-        status: "member",
-        course,
-        assignments: [],
-        assignmentsError: errorMessage(err, "Could not load assignments"),
-        version: Date.now(),
-      };
+      assignmentsError = errorMessage(err, "Could not load assignments");
     }
+
+    let topics: TopicDto[] = [];
+    let topicsError: string | null = null;
+    try {
+      topics = await api.listTopics(username, id);
+    } catch (err) {
+      topicsError = errorMessage(err, "Could not load topics");
+    }
+
+    return {
+      status: "member",
+      course,
+      assignments,
+      topics,
+      assignmentsError,
+      topicsError,
+    };
   }, [id, username, signOut]);
 
   useEffect(() => {
