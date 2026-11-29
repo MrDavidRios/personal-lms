@@ -1,6 +1,7 @@
 import { BookOpen, LogOut } from "lucide-react";
 import { Link, Route, Routes, useLocation, useParams } from "react-router";
 import { Page } from "@/components/Page";
+import { ThemeSettings } from "@/components/ThemeSettings";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/session";
@@ -21,11 +22,11 @@ function Rail({ username, signOut }: { username: string | null; signOut: () => v
   const onCourses = pathname === "/" || pathname.startsWith("/courses");
 
   return (
-    <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col items-center gap-1 border-r px-2 py-4 lg:flex">
+    <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col items-center gap-1 border-r border-sidebar-border bg-sidebar px-2 py-4 text-sidebar-foreground lg:flex">
       <Link
         to="/"
         aria-label="Personal LMS home"
-        className="mb-4 grid size-10 place-items-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
+        className="mb-4 grid size-10 place-items-center rounded-xl bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground"
       >
         PL
       </Link>
@@ -36,7 +37,9 @@ function Rail({ username, signOut }: { username: string | null; signOut: () => v
           aria-current={onCourses ? "page" : undefined}
           className={cn(
             "flex w-full flex-col items-center gap-1 rounded-lg px-2 py-2 text-[0.7rem] font-medium",
-            onCourses ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            onCourses
+              ? "bg-sidebar-primary text-sidebar-primary-foreground"
+              : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           )}
         >
           <BookOpen className="size-5" />
@@ -44,21 +47,22 @@ function Rail({ username, signOut }: { username: string | null; signOut: () => v
         </Link>
       )}
 
-      <div className="mt-auto flex w-full flex-col items-center gap-2 border-t pt-3">
+      <div className="mt-auto flex w-full flex-col items-center gap-2 border-t border-sidebar-border pt-3">
         {username && (
-          <>
-            <span className="w-full truncate text-center text-[0.7rem] text-muted-foreground" title={username}>
-              {username}
-            </span>
-            <Button
-              variant="ghost"
-              onClick={signOut}
-              className="h-auto w-full flex-col gap-1 py-2 text-[0.7rem]"
-            >
-              <LogOut />
-              Sign out
-            </Button>
-          </>
+          <span className="w-full truncate text-center text-[0.7rem] text-sidebar-foreground/70" title={username}>
+            {username}
+          </span>
+        )}
+        <ThemeSettings />
+        {username && (
+          <Button
+            variant="ghost"
+            onClick={signOut}
+            className="h-auto w-full flex-col gap-1 py-2 text-[0.7rem] text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            <LogOut />
+            Sign out
+          </Button>
         )}
       </div>
     </aside>
@@ -73,18 +77,19 @@ export default function App() {
       <Rail username={username} signOut={signOut} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-6 lg:hidden">
+        <header className="flex shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 py-3 text-sidebar-foreground sm:px-6 lg:hidden">
           <Link to="/" className="font-semibold">
             Personal LMS
           </Link>
-          {username && (
-            <div className="flex items-center gap-3 text-sm">
-              <span className="text-muted-foreground">{username}</span>
+          <div className="flex items-center gap-3 text-sm">
+            {username && <span className="text-sidebar-foreground/70">{username}</span>}
+            <ThemeSettings side="bottom" />
+            {username && (
               <Button variant="outline" size="sm" onClick={signOut}>
                 Sign out
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
 
         <main className="flex min-h-0 flex-1 flex-col">
