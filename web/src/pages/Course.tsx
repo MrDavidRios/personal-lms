@@ -3,10 +3,27 @@ import { Page } from "@/components/Page";
 import CourseEditor from "@/components/CourseEditor";
 import CourseView from "@/components/CourseView";
 import JoinPreview from "@/components/JoinPreview";
-import { useCourse } from "@/hooks/useCourse";
+import { useCourse, type CourseState } from "@/hooks/useCourse";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+
+function pageTitle(state: CourseState): string | null {
+  switch (state.status) {
+    case "member":
+      return state.course.title;
+    case "preview":
+      return state.preview.title;
+    case "missing":
+      return "Course not found";
+    case "error":
+      return "Course";
+    case "loading":
+      return null;
+  }
+}
 
 export default function CoursePage({ id }: { id: string }) {
   const { state, refresh } = useCourse(id);
+  useDocumentTitle(pageTitle(state));
 
   switch (state.status) {
     case "loading":

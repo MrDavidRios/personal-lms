@@ -12,12 +12,14 @@ import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import type { CourseDto } from "@shared/model";
 import { useUsername } from "@/session";
 
 export default function CoursesPage() {
   const username = useUsername();
   const navigate = useNavigate();
+  useDocumentTitle("Courses");
   const [courses, setCourses] = useState<CourseDto[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");

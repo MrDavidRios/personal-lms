@@ -6,10 +6,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { errorMessage } from "@/lib/errors";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useSession } from "@/session";
 
 export default function SignInPage() {
   const { signIn } = useSession();
+  useDocumentTitle("Sign in");
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
 
