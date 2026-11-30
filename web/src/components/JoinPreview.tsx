@@ -14,10 +14,10 @@ export default function JoinPreview({ preview, onJoined }: { preview: CoursePrev
   async function join() {
     setBusy(true);
     try {
-      const { joined, role } = await api.joinCourse(username, preview.id);
-      if (joined) toast.success("You joined the course");
-      else if (role === "teacher") toast.success("You already teach this course");
-      else toast.success("You're already in this course");
+      const { joined, roles } = await api.joinCourse(username, preview.id);
+      if (joined) toast.success("You joined as a student");
+      else if (roles.includes("student")) toast.success("You're already a student here");
+      else toast.success("You already teach this course");
       onJoined();
     } catch (err) {
       toast.error(errorMessage(err, "Could not join"));

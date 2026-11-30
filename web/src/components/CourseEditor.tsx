@@ -4,6 +4,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   ClipboardList,
+  Eye,
   FolderKanban,
   Plus,
 } from "lucide-react";
@@ -51,10 +52,12 @@ type Props = {
   assignments: AssignmentDto[];
   topics: TopicDto[];
   onSaved: () => Promise<void>;
+  /** Offered only to a person who also holds the student role in this course. */
+  onSwitchView?: () => void;
 };
 
 // Teacher view. State and persistence are handled by useCourseEditor.
-export default function CourseEditor({ course, assignments, topics, onSaved }: Props) {
+export default function CourseEditor({ course, assignments, topics, onSaved, onSwitchView }: Props) {
   const editor = useCourseEditor({ course, assignments, topics, onSaved });
   const [activeKind, setActiveKind] = useState<AssignmentKind>(
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
@@ -123,6 +126,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
               topics={editor.topicDrafts}
               readings={savedReadings}
               open={isOpen(draft.key)}
+              status={editor.draftStatusByKey.get(draft.key)}
               onOpenChange={setDraftOpen}
               onChange={editor.updateDraft}
               onRemove={editor.removeDraft}
@@ -137,7 +141,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
     // Only the form area scrolls; course context and save actions stay visible.
     <div className="flex h-full min-h-0 flex-col">
       <header className="shrink-0 border-b bg-background px-4 py-3 sm:px-6 lg:px-8">
-        <div className="mx-auto flex w-full max-w-7xl items-center gap-4">
+        <div className="mx-auto flex w-full items-center gap-4">
           <Link
             to="/"
             className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -150,12 +154,30 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
           >
             Edit “{editor.title.trim() || "Untitled course"}”
           </h1>
+          {onSwitchView && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-auto shrink-0"
+              onClick={onSwitchView}
+              disabled={editor.dirty}
+              title={
+                editor.dirty
+                  ? "Save or discard your changes to see the student view"
+                  : "See the course the way a student does"
+              }
+            >
+              <Eye aria-hidden="true" /> Student view
+            </Button>
+          )}
         </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto w-full max-w-7xl py-6">
-          <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <div className="w-full py-6">
+          {/* The sidebar keeps to the left edge and the assignments take every
+              remaining pixel; wide screens should not waste them on margins. */}
+          <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8 2xl:grid-cols-[24rem_minmax(0,1fr)]">
             <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
               <EditorSettingsCard title="Course details" description="This information is visible to course members.">
                 <div className="flex flex-col gap-4">
@@ -181,10 +203,10 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
                 onRemove={editor.removeTopic}
               />
 
-              <CourseSharing courseId={course.id} />
+              <CourseSharing courseId={course.id} roles={course.roles} onChanged={onSaved} />
             </aside>
 
-            <section aria-labelledby="assignments-heading" className="flex w-full max-w-4xl min-w-0 flex-col gap-4">
+            <section aria-labelledby="assignments-heading" className="flex w-full min-w-0 flex-col gap-4">
               <h2 id="assignments-heading" className="sr-only">
                 Assignments
               </h2>

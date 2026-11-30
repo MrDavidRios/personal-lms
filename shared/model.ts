@@ -16,7 +16,8 @@ export type CourseDetailsDto = {
 };
 
 export type CourseDto = CourseDetailsDto & {
-  role: Role;
+  // A person can hold both roles in a course; the teacher role is listed first.
+  roles: Role[];
 };
 
 export type TopicDto = {
