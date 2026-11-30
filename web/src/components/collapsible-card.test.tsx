@@ -139,3 +139,24 @@ test("a static card shows its body without a toggle", () => {
   // Without a chevron there is no chevron-sized spacer pushing the title right.
   expect(html).not.toContain('aria-hidden="true"');
 });
+
+test("only a newly added card focuses its title", () => {
+  const props = {
+    draft: { ...newDraft("homework", null), title: "" },
+    topics: [],
+    readings: [],
+    onOpenChange: () => {},
+    onChange: () => {},
+    onRemove: () => {},
+  };
+
+  const saved = renderToStaticMarkup(createElement(AssignmentCard, { ...props, open: true }));
+  const fresh = renderToStaticMarkup(
+    createElement(AssignmentCard, { ...props, open: true, status: "new" }),
+  );
+
+  // Adding an assignment should put the caret in its title; a reopened saved
+  // card must not steal focus from whatever the person is doing.
+  expect(saved).not.toContain("autofocus");
+  expect(fresh).toContain("autofocus");
+});

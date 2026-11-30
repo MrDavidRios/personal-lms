@@ -86,6 +86,8 @@ function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, o
           onChange={(value) => set("title", value)}
           placeholder={untitled}
           aria-label={TITLE_LABELS[draft.kind]}
+          // A draft that has no id yet was just added, so start typing right away.
+          autoFocus={status === "new"}
         />
       }
       toggleLabel={`${open ? "Collapse" : "Expand"} ${draft.title.trim() || untitled}`}
