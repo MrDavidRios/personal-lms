@@ -1,7 +1,8 @@
 import { Monitor, Moon, Settings, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/Button";
 import { MenuPicker } from "@/components/ui/MenuPicker";
+import { useTheme } from "@/hooks/useTheme";
+import { isThemePreference } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const THEME_OPTIONS = [
@@ -17,12 +18,15 @@ export function ThemeSettings({
   side?: "right" | "bottom";
   className?: string;
 }) {
-  const { theme = "system", setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
 
   return (
     <MenuPicker
       value={theme}
-      onValueChange={setTheme}
+      onValueChange={(value) => {
+        // The menu only lists the three preferences, but it hands back a string.
+        if (isThemePreference(value)) setTheme(value);
+      }}
       options={THEME_OPTIONS}
       label="Theme"
       align="end"
