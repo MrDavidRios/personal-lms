@@ -136,4 +136,6 @@ test("a static card shows its body without a toggle", () => {
   expect(html).toContain('<input id="y"');
   expect(html).not.toContain("aria-expanded");
   expect(html).not.toContain("Expand section");
+  // Without a chevron there is no chevron-sized spacer pushing the title right.
+  expect(html).not.toContain('aria-hidden="true"');
 });
