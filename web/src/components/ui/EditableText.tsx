@@ -8,7 +8,8 @@ type Props = Omit<React.ComponentProps<"input">, "value" | "onChange" | "type"> 
 
 // An input dressed as plain text, so a heading can be edited in place without a
 // separate field below it. Edits commit on every keystroke like the rest of the
-// editor; Escape puts back the value the field had when editing began.
+// editor; Enter and Escape end editing, and Escape puts back the value the
+// field had when editing began.
 function EditableText({ value, onChange, className, onFocus, onKeyDown, ...props }: Props) {
   const valueAtFocus = React.useRef(value)
 
@@ -25,10 +26,12 @@ function EditableText({ value, onChange, className, onFocus, onKeyDown, ...props
       onKeyDown={(e) => {
         onKeyDown?.(e)
         if (e.defaultPrevented) return
-        // Escape must not fight IMEs, which use it to cancel a composition.
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+        // IMEs use both keys to control a composition, so leave those alone.
+        if (e.nativeEvent.isComposing) return
+        if (e.key === "Enter" || e.key === "Escape") {
           e.preventDefault()
-          onChange(valueAtFocus.current)
+          if (e.key === "Escape") onChange(valueAtFocus.current)
+          e.currentTarget.blur()
         }
       }}
       className={cn(
