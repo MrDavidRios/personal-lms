@@ -8,12 +8,23 @@ import { Label } from "@/components/ui/Label";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useUsername } from "@/session";
+import type { Role } from "@shared/model";
 
-export default function CourseSharing({ courseId }: { courseId: string }) {
+export default function CourseSharing({
+  courseId,
+  roles,
+  onChanged,
+}: {
+  courseId: string;
+  roles: Role[];
+  onChanged: () => Promise<void>;
+}) {
   const username = useUsername();
   const [student, setStudent] = useState("");
   const [busy, setBusy] = useState(false);
+  const [joining, setJoining] = useState(false);
   const link = `${window.location.origin}/courses/${courseId}`;
+  const isStudent = roles.includes("student");
 
   async function copyLink() {
     try {
@@ -30,15 +41,28 @@ export default function CourseSharing({ courseId }: { courseId: string }) {
     if (!name) return;
     setBusy(true);
     try {
-      const { enrolled, role } = await api.addStudent(username, courseId, name);
-      if (enrolled) toast.success(`${name} was added`);
-      else if (role === "teacher") toast.success(`${name} already teaches this course`);
-      else toast.success(`${name} is already a student`);
+      const { enrolled, roles } = await api.addStudent(username, courseId, name);
+      if (enrolled) toast.success(roles.includes("teacher") ? `${name} is now also a student` : `${name} was added`);
+      else if (roles.includes("student")) toast.success(`${name} is already a student`);
+      else toast.success(`${name} already teaches this course`);
       setStudent("");
     } catch (err) {
       toast.error(errorMessage(err, "Could not add student"));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function joinAsStudent() {
+    setJoining(true);
+    try {
+      const { joined } = await api.joinCourse(username, courseId);
+      toast.success(joined ? "You're now also a student here" : "You're already a student here");
+      await onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not join"));
+    } finally {
+      setJoining(false);
     }
   }
 
@@ -81,6 +105,33 @@ export default function CourseSharing({ courseId }: { courseId: string }) {
               <UserPlus /> Add
             </Button>
           </form>
+        </div>
+
+        {/* A teacher can hold both roles: the student row is what earns a seat
+            in the member view and the reminders. */}
+        <div className="flex flex-col gap-2 border-t pt-4">
+          <span className="text-sm font-medium">Your own enrollment</span>
+          {isStudent ? (
+            <p className="text-xs text-muted-foreground">
+              You are also a student here, so you get the student view and its reminders.
+            </p>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                Take the course yourself to see it as a student and receive its reminders.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={joinAsStudent}
+                disabled={joining}
+              >
+                Join as a student
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </EditorSettingsCard>
