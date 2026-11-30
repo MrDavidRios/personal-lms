@@ -20,6 +20,10 @@ type Props = {
   readings: { id: string; title: string }[];
   open?: boolean;
   status?: DraftStatus;
+  /** Whether the editor is in bulk-selection mode. */
+  selecting?: boolean;
+  selected?: boolean;
+  onSelect?: (key: string, selected: boolean) => void;
   onOpenChange?: (key: string, open: boolean) => void;
   onChange: (key: string, draft: Draft) => void;
   onRemove: (key: string) => void;
@@ -49,7 +53,19 @@ function dueLabel(value: string | null): string | null {
   return `Due ${format(due, "MM/dd/yy")} at ${format(due, "h:mm a")}`;
 }
 
-function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, onChange, onRemove }: Props) {
+function AssignmentCard({
+  draft,
+  topics,
+  readings,
+  open,
+  status,
+  selecting,
+  selected,
+  onSelect,
+  onOpenChange,
+  onChange,
+  onRemove,
+}: Props) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange(draft.key, { ...draft, [key]: value });
   const idFor = (name: string) => `${draft.key}-${name}`;
   const untitled =
@@ -81,14 +97,25 @@ function AssignmentCard({ draft, topics, readings, open, status, onOpenChange, o
     <CollapsibleCard
       title={untitled}
       titleField={
-        <EditableText
-          value={draft.title}
-          onChange={(value) => set("title", value)}
-          placeholder={untitled}
-          aria-label={TITLE_LABELS[draft.kind]}
-          // A draft that has no id yet was just added, so start typing right away.
-          autoFocus={status === "new"}
-        />
+        <div className="flex min-w-0 items-center gap-2">
+          {selecting && (
+            <Checkbox
+              checked={selected}
+              onCheckedChange={(checked) => onSelect?.(draft.key, checked === true)}
+              aria-label={`Select ${draft.title.trim() || untitled}`}
+              // The card bar ignores pointer events; the box must accept them.
+              className="pointer-events-auto relative"
+            />
+          )}
+          <EditableText
+            value={draft.title}
+            onChange={(value) => set("title", value)}
+            placeholder={untitled}
+            aria-label={TITLE_LABELS[draft.kind]}
+            // A draft that has no id yet was just added, so start typing right away.
+            autoFocus={status === "new"}
+          />
+        </div>
       }
       toggleLabel={`${open ? "Collapse" : "Expand"} ${draft.title.trim() || untitled}`}
       meta={

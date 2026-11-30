@@ -101,6 +101,32 @@ export function toTopicDraft(t: TopicDto): TopicDraft {
   return { key: t.id, id: t.id, title: t.title, position: t.position };
 }
 
+// Bulk edits address drafts by key, so saved and unsaved assignments can be
+// mixed in one selection. `null` means "No topic".
+export function applyTopic(
+  drafts: Draft[],
+  keys: ReadonlySet<string>,
+  topicKey: string | null,
+): Draft[] {
+  return drafts.map((draft) => (keys.has(draft.key) ? { ...draft, topicKey } : draft));
+}
+
+// Removed readings must disappear from every other draft's reading list too.
+// Collect the ids first: removing two readings at once would otherwise leave
+// the second one linked from drafts that referenced it.
+export function removeDrafts(drafts: Draft[], keys: ReadonlySet<string>): Draft[] {
+  const removedReadingIds = new Set(
+    drafts.filter((draft) => keys.has(draft.key) && draft.id).map((draft) => draft.id!),
+  );
+  return drafts
+    .filter((draft) => !keys.has(draft.key))
+    .map((draft) =>
+      draft.readingIds.some((id) => removedReadingIds.has(id))
+        ? { ...draft, readingIds: draft.readingIds.filter((id) => !removedReadingIds.has(id)) }
+        : draft,
+    );
+}
+
 export function toDraft(a: AssignmentDto): Draft {
   return {
     key: a.id,
