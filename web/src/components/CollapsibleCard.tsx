@@ -60,10 +60,9 @@ export function CollapsibleCard({
     <Card className="gap-0 py-0">
       <div className={cn("flex items-center gap-1 pr-2", collapsible && "transition-colors hover:bg-muted/40")}>
         {!collapsible ? (
+          // No chevron, so no chevron inset either: the title lines up with the
+          // card body instead of being pushed right by an invisible spacer.
           <div className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 font-medium">
-            {/* Same inset as the toggle chevron so the title does not shift
-                sideways when the card switches between breakpoints. */}
-            <span aria-hidden="true" className="size-4 shrink-0" />
             {titleField ?? <span className="truncate">{title}</span>}
             {meta}
           </div>
