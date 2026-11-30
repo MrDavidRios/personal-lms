@@ -4,6 +4,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   ClipboardList,
+  Eye,
   FolderKanban,
   Plus,
 } from "lucide-react";
@@ -51,10 +52,12 @@ type Props = {
   assignments: AssignmentDto[];
   topics: TopicDto[];
   onSaved: () => Promise<void>;
+  /** Offered only to a person who also holds the student role in this course. */
+  onSwitchView?: () => void;
 };
 
 // Teacher view. State and persistence are handled by useCourseEditor.
-export default function CourseEditor({ course, assignments, topics, onSaved }: Props) {
+export default function CourseEditor({ course, assignments, topics, onSaved, onSwitchView }: Props) {
   const editor = useCourseEditor({ course, assignments, topics, onSaved });
   const [activeKind, setActiveKind] = useState<AssignmentKind>(
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
@@ -151,6 +154,22 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
           >
             Edit “{editor.title.trim() || "Untitled course"}”
           </h1>
+          {onSwitchView && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-auto shrink-0"
+              onClick={onSwitchView}
+              disabled={editor.dirty}
+              title={
+                editor.dirty
+                  ? "Save or discard your changes to see the student view"
+                  : "See the course the way a student does"
+              }
+            >
+              <Eye aria-hidden="true" /> Student view
+            </Button>
+          )}
         </div>
       </header>
 
@@ -184,7 +203,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved }: P
                 onRemove={editor.removeTopic}
               />
 
-              <CourseSharing courseId={course.id} />
+              <CourseSharing courseId={course.id} roles={course.roles} onChanged={onSaved} />
             </aside>
 
             <section aria-labelledby="assignments-heading" className="flex w-full min-w-0 flex-col gap-4">

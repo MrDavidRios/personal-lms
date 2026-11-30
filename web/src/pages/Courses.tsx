@@ -117,9 +117,13 @@ export default function CoursesPage() {
                   <CardHeader>
                     <div className="flex items-start justify-between gap-2">
                       <CardTitle>{course.title}</CardTitle>
-                      <Badge variant={course.role === "teacher" ? "default" : "secondary"}>
-                        {course.role}
-                      </Badge>
+                      <div className="flex shrink-0 gap-1">
+                        {course.roles.map((role) => (
+                          <Badge key={role} variant={role === "teacher" ? "default" : "secondary"}>
+                            {role}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
                     {course.description && <CardDescription>{course.description}</CardDescription>}
                   </CardHeader>

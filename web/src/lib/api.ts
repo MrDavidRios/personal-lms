@@ -61,9 +61,9 @@ export const api = {
   previewCourse: (username: string, id: string) =>
     request<CoursePreviewDto>("courses", `/courses/${id}/preview`, { query: { username } }),
   joinCourse: (username: string, id: string) =>
-    request<{ joined: boolean; role: Role }>("courses", `/courses/${id}/join`, { method: "POST", body: { username } }),
+    request<{ joined: boolean; roles: Role[] }>("courses", `/courses/${id}/join`, { method: "POST", body: { username } }),
   addStudent: (username: string, id: string, studentUsername: string) =>
-    request<{ enrolled: boolean; role: Role }>("courses", `/courses/${id}/students`, {
+    request<{ enrolled: boolean; roles: Role[] }>("courses", `/courses/${id}/students`, {
       method: "POST",
       body: { username, studentUsername },
     }),
