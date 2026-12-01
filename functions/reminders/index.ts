@@ -10,10 +10,12 @@ import {
 	reminders,
 	type APNsEnvironment,
 	type Assignment,
+	type AssignmentKind,
 	type DeviceToken,
 	type Reminder,
 } from "../../src/db/schema";
 import { Tx } from "../../src";
+import { notificationTitle } from "./notification";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
@@ -23,6 +25,7 @@ type DueRow = {
 	reminderInternalId: Reminder["internalId"];
 	reminderId: Reminder["id"];
 	assignmentTitle: Assignment["title"];
+	assignmentKind: AssignmentKind;
 	deviceInternalId: DeviceToken["internalId"] | null;
 	token: DeviceToken["token"] | null;
 	environment: APNsEnvironment | null;
@@ -33,7 +36,8 @@ type DeviceTarget = Pick<DeviceToken, "internalId" | "token" | "environment">;
 type ReminderGroup = {
 	internalId: Reminder["internalId"]; // DB key used for updates
 	id: Reminder["id"];                 // public id, used for logging/grouping
-	title: string;
+	title: string;                      // assignment title, sent as the alert body
+	kind: AssignmentKind;               // decides the alert title
 	devices: DeviceTarget[];
 };
 
@@ -121,6 +125,7 @@ async function loadDueReminders(tx: Tx): Promise<ReminderGroup[]> {
 			reminderInternalId: reminders.internalId,
 			reminderId: reminders.id,
 			assignmentTitle: assignments.title,
+			assignmentKind: assignments.kind,
 			deviceInternalId: deviceTokens.internalId,
 			token: deviceTokens.token,
 			environment: deviceTokens.environment,
@@ -150,6 +155,7 @@ function groupRowsByReminder(rows: DueRow[]): ReminderGroup[] {
 				internalId: row.reminderInternalId,
 				id: row.reminderId,
 				title: row.assignmentTitle,
+				kind: row.assignmentKind,
 				devices: [],
 			};
 			groups.set(row.reminderId, reminder);
@@ -237,7 +243,7 @@ async function notifyOneReminder(
 		const result = await apns.send(
 			device.environment,
 			device.token,
-			"Assignment reminder",
+			notificationTitle(reminder.kind),
 			reminder.title,
 		);
 		if (result.ok) {
