@@ -23,7 +23,7 @@ type Props = {
   /** Whether the editor is in bulk-selection mode. */
   selecting?: boolean;
   selected?: boolean;
-  onSelect?: (key: string, selected: boolean) => void;
+  onSelect?: (key: string, selected: boolean, range: boolean) => void;
   onOpenChange?: (key: string, open: boolean) => void;
   onChange: (key: string, draft: Draft) => void;
   onRemove: (key: string) => void;
@@ -101,7 +101,9 @@ function AssignmentCard({
           {selecting && (
             <Checkbox
               checked={selected}
-              onCheckedChange={(checked) => onSelect?.(draft.key, checked === true)}
+              // Click handles both mouse and keyboard activation, and carries
+              // the Shift state a range selection needs.
+              onClick={(event) => onSelect?.(draft.key, !selected, event.shiftKey)}
               aria-label={`Select ${draft.title.trim() || untitled}`}
               // The card bar ignores pointer events; the box must accept them.
               // The tighter gap needs a smaller click halo so it stops inside the

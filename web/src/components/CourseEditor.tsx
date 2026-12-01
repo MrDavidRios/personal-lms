@@ -11,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { DropdownMenu, Tabs } from "radix-ui";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import AssignmentCard from "@/components/AssignmentCard";
 import CourseSharing from "@/components/CourseSharing";
@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { useCourseEditor } from "@/hooks/useCourseEditor";
+import { applySelection } from "@/lib/selection";
 import type { Draft } from "@/lib/drafts";
 import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
 
@@ -109,10 +110,13 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
   // hidden card can never be edited by surprise.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  // The last card clicked without Shift; Shift+click extends from it.
+  const anchorRef = useRef<string | null>(null);
 
   const clearSelection = useCallback(() => {
     setSelecting(false);
     setSelected(new Set());
+    anchorRef.current = null;
   }, []);
 
   const selectGroup = useCallback((keys: string[]) => {
@@ -131,14 +135,36 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
     });
   }, []);
 
-  const setDraftSelected = useCallback((key: string, select: boolean) => {
+  // Every card of the visible tab, in the order the groups render them, so a
+  // Shift+click can select the run between two cards.
+  const orderedKeys = useMemo(() => {
+    const drafts = editor.drafts.filter((draft) => draft.kind === activeKind);
+    const knownTopics = new Set(editor.topicDrafts.map((topic) => topic.key));
+    return [
+      ...editor.topicDrafts.flatMap((topic) =>
+        drafts.filter((draft) => draft.topicKey === topic.key).map((draft) => draft.key),
+      ),
+      ...drafts
+        .filter((draft) => !draft.topicKey || !knownTopics.has(draft.topicKey))
+        .map((draft) => draft.key),
+    ];
+  }, [editor.drafts, editor.topicDrafts, activeKind]);
+
+  // The click handler stays stable so memoized cards are untouched by typing.
+  const orderRef = useRef(orderedKeys);
+  useEffect(() => {
+    orderRef.current = orderedKeys;
+  }, [orderedKeys]);
+
+  const selectDraft = useCallback((key: string, select: boolean, range: boolean) => {
+    const anchor = anchorRef.current;
     setSelecting(true);
-    setSelected((current) => {
-      const next = new Set(current);
-      if (select) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+    setSelected((current) => applySelection(current, orderRef.current, key, select, anchor, range));
+    // Shift extends an existing run; a plain click — or a Shift+click whose
+    // anchor no longer exists — starts a new one at this card.
+    if (!range || anchor === null || !orderRef.current.includes(anchor)) {
+      anchorRef.current = key;
+    }
   }, []);
 
   // Drafts can vanish under the selection: removed one by one, discarded, or
@@ -194,7 +220,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               status={editor.draftStatusByKey.get(draft.key)}
               selecting={selecting}
               selected={activeSelection.has(draft.key)}
-              onSelect={setDraftSelected}
+              onSelect={selectDraft}
               onOpenChange={setDraftOpen}
               onChange={editor.updateDraft}
               onRemove={editor.removeDraft}
