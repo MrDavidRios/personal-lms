@@ -97,14 +97,16 @@ function AssignmentCard({
     <CollapsibleCard
       title={untitled}
       titleField={
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-0.5">
           {selecting && (
             <Checkbox
               checked={selected}
               onCheckedChange={(checked) => onSelect?.(draft.key, checked === true)}
               aria-label={`Select ${draft.title.trim() || untitled}`}
               // The card bar ignores pointer events; the box must accept them.
-              className="pointer-events-auto relative"
+              // The tighter gap needs a smaller click halo so it stops inside the
+              // title's own left padding instead of over the first letter.
+              className="pointer-events-auto relative after:-inset-x-1.5"
             />
           )}
           <EditableText
