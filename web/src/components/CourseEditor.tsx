@@ -167,6 +167,32 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
     }
   }, []);
 
+  // Cmd/Ctrl+A selects every card of the visible tab. Text fields keep their
+  // own select-all, and an open menu keeps the key for itself.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "a" || !(event.metaKey || event.ctrlKey)) return;
+      if (event.altKey || event.shiftKey) return;
+
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
+          return;
+        }
+        if (target.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      }
+      if (!orderRef.current.length) return;
+
+      event.preventDefault();
+      setSelecting(true);
+      setSelected((current) => new Set([...current, ...orderRef.current]));
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   // Drafts can vanish under the selection: removed one by one, discarded, or
   // replaced by a reload. Only keys that still exist count as selected.
   const draftKeys = useMemo(() => new Set(editor.drafts.map((draft) => draft.key)), [editor.drafts]);
@@ -401,7 +427,12 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
 
       <footer className="flex shrink-0 flex-col border-t bg-background px-4 py-3 sm:px-6 lg:px-8">
         {selecting && (
-          <div role="region" aria-label="Bulk edit" className="flex flex-wrap items-center gap-2 pb-3">
+          <div
+            role="region"
+            aria-label="Bulk edit"
+            aria-keyshortcuts="Meta+A Control+A"
+            className="flex flex-wrap items-center gap-2 pb-3"
+          >
             <p className="text-sm font-medium" aria-live="polite">
               {activeSelection.size} selected
             </p>
