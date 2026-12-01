@@ -1,11 +1,13 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import {
+  applyTopic,
   newDraft,
   newTopicDraft,
   planSave,
   planTopicSave,
+  removeDrafts,
   toDraft,
   toFields,
   toTopicDraft,
@@ -33,6 +35,8 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
   const [drafts, setDrafts] = useState<Draft[]>(() => assignments.map(toDraft));
   const [topicDrafts, setTopicDrafts] = useState<TopicDraft[]>(() => topics.map(toTopicDraft));
   const [saving, setSaving] = useState(false);
+  // Only the latest bulk edit is undoable: starting another commits the first.
+  const undoToast = useRef<string | number | null>(null);
 
   const detailsChanged = title.trim() !== course.title || (description.trim() || null) !== course.description;
   const plan = useMemo(() => planSave(drafts, assignments), [drafts, assignments]);
@@ -83,25 +87,74 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     setDrafts((current) => current.map((draft) => (draft.key === key ? next : draft)));
   }, []);
 
+  const clearUndo = useCallback(() => {
+    if (undoToast.current === null) return;
+    toast.dismiss(undoToast.current);
+    undoToast.current = null;
+  }, []);
+
+  // Each bulk edit gets its own three-second window. Starting another edit, or
+  // saving/discarding, commits the previous one and closes that window.
+  const queueUndo = useCallback(
+    (message: string, restore: () => void) => {
+      clearUndo();
+      undoToast.current = toast(message, {
+        duration: 3000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            undoToast.current = null;
+            restore();
+          },
+        },
+      });
+    },
+    [clearUndo],
+  );
+
+  // Bulk changes update drafts immediately, before save, so the footer summary
+  // and the existing save plan pick them up without a new persistence path.
+  const moveToTopic = useCallback(
+    (keys: ReadonlySet<string>, topicKey: string | null) => {
+      const count = drafts.filter((draft) => keys.has(draft.key)).length;
+      if (!count) return;
+      const before = drafts;
+      setDrafts(applyTopic(before, keys, topicKey));
+      const topic = topicKey ? topicDrafts.find((item) => item.key === topicKey) : undefined;
+      const target = topicKey ? `“${topic?.title.trim() || "Untitled topic"}”` : "No topic";
+      queueUndo(
+        `Moved ${count} ${count === 1 ? "assignment" : "assignments"} to ${target}`,
+        () => setDrafts(before),
+      );
+    },
+    [drafts, topicDrafts, queueUndo],
+  );
+
+  const removeMany = useCallback(
+    (keys: ReadonlySet<string>) => {
+      const count = drafts.filter((draft) => keys.has(draft.key)).length;
+      if (!count) return;
+      const before = drafts;
+      setDrafts(removeDrafts(before, keys));
+      queueUndo(
+        `Removed ${count} ${count === 1 ? "assignment" : "assignments"}`,
+        () => setDrafts(before),
+      );
+    },
+    [drafts, queueUndo],
+  );
+
   const removeDraft = useCallback((key: string) => {
-    setDrafts((current) => {
-      const removed = current.find((draft) => draft.key === key);
-      return current
-        .filter((draft) => draft.key !== key)
-        .map((draft) =>
-          removed?.id && draft.readingIds.includes(removed.id)
-            ? { ...draft, readingIds: draft.readingIds.filter((id) => id !== removed.id) }
-            : draft,
-        );
-    });
+    setDrafts((current) => removeDrafts(current, new Set([key])));
   }, []);
 
   const discard = useCallback(() => {
+    clearUndo();
     setTitle(course.title);
     setDescription(course.description ?? "");
     setDrafts(assignments.map(toDraft));
     setTopicDrafts(topics.map(toTopicDraft));
-  }, [course, assignments, topics]);
+  }, [clearUndo, course, assignments, topics]);
 
   async function save() {
     if (!title.trim()) {
@@ -122,6 +175,7 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
       return;
     }
 
+    clearUndo();
     setSaving(true);
     try {
       if (detailsChanged) {
@@ -192,6 +246,8 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     addDraft,
     updateDraft,
     removeDraft,
+    moveToTopic,
+    removeMany,
     save,
   };
 }

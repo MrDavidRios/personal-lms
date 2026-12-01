@@ -1,15 +1,17 @@
 import {
   ArrowLeft,
   BookOpen,
+  ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
   ClipboardList,
   Eye,
   FolderKanban,
   Plus,
+  Trash2,
 } from "lucide-react";
-import { Tabs } from "radix-ui";
-import { useCallback, useMemo, useState } from "react";
+import { DropdownMenu, Tabs } from "radix-ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import AssignmentCard from "@/components/AssignmentCard";
 import CourseSharing from "@/components/CourseSharing";
@@ -20,6 +22,7 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { useCourseEditor } from "@/hooks/useCourseEditor";
+import { applySelection } from "@/lib/selection";
 import type { Draft } from "@/lib/drafts";
 import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
 
@@ -46,6 +49,9 @@ const TABS = [
     empty: "Add a project with optional dates and student reminders.",
   },
 ] as const;
+
+const MENU_ITEM =
+  "flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap outline-none select-none focus:bg-accent focus:text-accent-foreground";
 
 type Props = {
   course: CourseDto;
@@ -100,23 +106,134 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
     });
   }, []);
 
+  // Bulk selection is scoped to the visible tab: switching tabs clears it so a
+  // hidden card can never be edited by surprise.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  // The last card clicked without Shift; Shift+click extends from it.
+  const anchorRef = useRef<string | null>(null);
+
+  const clearSelection = useCallback(() => {
+    setSelecting(false);
+    setSelected(new Set());
+    anchorRef.current = null;
+  }, []);
+
+  const selectGroup = useCallback((keys: string[]) => {
+    setSelecting(true);
+    setSelected((current) => new Set([...current, ...keys]));
+  }, []);
+
+  const toggleGroup = useCallback((keys: string[], select: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const key of keys) {
+        if (select) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+  }, []);
+
+  // Every card of the visible tab, in the order the groups render them, so a
+  // Shift+click can select the run between two cards.
+  const orderedKeys = useMemo(() => {
+    const drafts = editor.drafts.filter((draft) => draft.kind === activeKind);
+    const knownTopics = new Set(editor.topicDrafts.map((topic) => topic.key));
+    return [
+      ...editor.topicDrafts.flatMap((topic) =>
+        drafts.filter((draft) => draft.topicKey === topic.key).map((draft) => draft.key),
+      ),
+      ...drafts
+        .filter((draft) => !draft.topicKey || !knownTopics.has(draft.topicKey))
+        .map((draft) => draft.key),
+    ];
+  }, [editor.drafts, editor.topicDrafts, activeKind]);
+
+  // The click handler stays stable so memoized cards are untouched by typing.
+  const orderRef = useRef(orderedKeys);
+  useEffect(() => {
+    orderRef.current = orderedKeys;
+  }, [orderedKeys]);
+
+  const selectDraft = useCallback((key: string, select: boolean, range: boolean) => {
+    const anchor = anchorRef.current;
+    setSelecting(true);
+    setSelected((current) => applySelection(current, orderRef.current, key, select, anchor, range));
+    // Shift extends an existing run; a plain click — or a Shift+click whose
+    // anchor no longer exists — starts a new one at this card.
+    if (!range || anchor === null || !orderRef.current.includes(anchor)) {
+      anchorRef.current = key;
+    }
+  }, []);
+
+  // Cmd/Ctrl+A selects every card of the visible tab. Text fields keep their
+  // own select-all, and an open menu keeps the key for itself.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "a" || !(event.metaKey || event.ctrlKey)) return;
+      if (event.altKey || event.shiftKey) return;
+
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) {
+          return;
+        }
+        if (target.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      }
+      if (!orderRef.current.length) return;
+
+      event.preventDefault();
+      setSelecting(true);
+      setSelected((current) => new Set([...current, ...orderRef.current]));
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Drafts can vanish under the selection: removed one by one, discarded, or
+  // replaced by a reload. Only keys that still exist count as selected.
+  const draftKeys = useMemo(() => new Set(editor.drafts.map((draft) => draft.key)), [editor.drafts]);
+  const activeSelection = useMemo(
+    () => new Set([...selected].filter((key) => draftKeys.has(key))),
+    [selected, draftKeys],
+  );
+
   function renderGroup(id: string, title: string | null, groupDrafts: Draft[]) {
     const allCollapsed = groupDrafts.every((draft) => !isOpen(draft.key));
+    const allSelected = groupDrafts.every((draft) => activeSelection.has(draft.key));
     const toggleLabel = allCollapsed ? "Expand all" : "Collapse all";
+    const groupKeys = groupDrafts.map((draft) => draft.key);
+    const groupTitle = title ?? "uncategorized";
     return (
       <section key={id} className="flex flex-col">
         <div className="sticky top-0 z-10 -mx-4 mb-2 flex min-h-9 items-center justify-between gap-2 bg-background px-4 pt-1 pb-1 sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
           {title && <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto text-muted-foreground active:translate-y-0! active:bg-border"
-            onClick={() => setAllOpen(groupDrafts.map((draft) => draft.key), allCollapsed)}
-            aria-label={toggleLabel}
-            title={toggleLabel}
-          >
-            {allCollapsed ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" />}
-          </Button>
+          <div className="ml-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              aria-label={`${selecting && allSelected ? "Deselect" : "Select"} all ${groupTitle}`}
+              onClick={() =>
+                selecting ? toggleGroup(groupKeys, !allSelected) : selectGroup(groupKeys)
+              }
+            >
+              {selecting && allSelected ? "Deselect all" : "Select all"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground active:translate-y-0! active:bg-border"
+              onClick={() => setAllOpen(groupKeys, allCollapsed)}
+              aria-label={toggleLabel}
+              title={toggleLabel}
+            >
+              {allCollapsed ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" />}
+            </Button>
+          </div>
         </div>
         <div className="flex flex-col gap-2">
           {groupDrafts.map((draft) => (
@@ -127,6 +244,9 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               readings={savedReadings}
               open={isOpen(draft.key)}
               status={editor.draftStatusByKey.get(draft.key)}
+              selecting={selecting}
+              selected={activeSelection.has(draft.key)}
+              onSelect={selectDraft}
               onOpenChange={setDraftOpen}
               onChange={editor.updateDraft}
               onRemove={editor.removeDraft}
@@ -211,7 +331,13 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                 Assignments
               </h2>
 
-              <Tabs.Root value={activeKind} onValueChange={(value) => setActiveKind(value as AssignmentKind)}>
+              <Tabs.Root
+                value={activeKind}
+                onValueChange={(value) => {
+                  setActiveKind(value as AssignmentKind);
+                  clearSelection();
+                }}
+              >
                 <Tabs.List
                   aria-label="Assignment type"
                   className="relative flex items-center gap-1 rounded-lg bg-muted p-1"
@@ -299,19 +425,87 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
         </div>
       </div>
 
-      <footer className="flex shrink-0 flex-col gap-3 border-t bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          {editor.saving ? "Saving changes…" : editor.dirty ? editor.changeSummary : "All changes saved"}
-        </p>
-        <div className="flex items-center justify-end gap-2">
-          {editor.dirty && (
-            <Button variant="ghost" onClick={editor.discard} disabled={editor.saving}>
-              Discard
+      <footer className="flex shrink-0 flex-col border-t bg-background px-4 py-3 sm:px-6 lg:px-8">
+        {selecting && (
+          <div
+            role="region"
+            aria-label="Bulk edit"
+            aria-keyshortcuts="Meta+A Control+A"
+            className="flex flex-wrap items-center gap-2 pb-3"
+          >
+            <p className="text-sm font-medium" aria-live="polite">
+              {activeSelection.size} selected
+            </p>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <Button variant="outline" size="sm" disabled={activeSelection.size === 0}>
+                  Move to topic <ChevronDown aria-hidden="true" />
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  side="top"
+                  align="start"
+                  sideOffset={4}
+                  className="z-50 max-h-72 w-52 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+                >
+                  <DropdownMenu.Label className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                    Move selected to
+                  </DropdownMenu.Label>
+                  <DropdownMenu.Item
+                    onSelect={() => editor.moveToTopic(activeSelection, null)}
+                    className={MENU_ITEM}
+                  >
+                    No topic
+                  </DropdownMenu.Item>
+                  {editor.topicDrafts.map((topic) => (
+                    <DropdownMenu.Item
+                      key={topic.key}
+                      onSelect={() => editor.moveToTopic(activeSelection, topic.key)}
+                      className={MENU_ITEM}
+                    >
+                      {topic.title.trim() || "Untitled topic"}
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={activeSelection.size === 0}
+              onClick={() => {
+                editor.removeMany(activeSelection);
+                clearSelection();
+              }}
+            >
+              <Trash2 aria-hidden="true" /> Remove
             </Button>
-          )}
-          <Button onClick={editor.save} disabled={!editor.dirty || editor.saving}>
-            {editor.saving ? "Saving…" : "Save changes"}
-          </Button>
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={clearSelection}>
+              Done
+            </Button>
+          </div>
+        )}
+        <div
+          className={
+            selecting
+              ? "flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between"
+              : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          }
+        >
+          <p aria-live="polite" className="text-sm text-muted-foreground">
+            {editor.saving ? "Saving changes…" : editor.dirty ? editor.changeSummary : "All changes saved"}
+          </p>
+          <div className="flex items-center justify-end gap-2">
+            {editor.dirty && (
+              <Button variant="ghost" onClick={editor.discard} disabled={editor.saving}>
+                Discard
+              </Button>
+            )}
+            <Button onClick={editor.save} disabled={!editor.dirty || editor.saving}>
+              {editor.saving ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
         </div>
       </footer>
     </div>

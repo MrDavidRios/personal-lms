@@ -104,7 +104,7 @@ test("the status chip follows the title in the header", () => {
   expect(chip).toBeGreaterThan(title);
   // The chip follows the title field, inside the bar, so a long title can
   // neither hide it nor swallow its clicks.
-  expect(html).toMatch(/aria-label="Assignment title"[^>]*\/><\/div><div[^>]*><span data-slot="badge"/);
+  expect(html).toMatch(/aria-label="Assignment title"[^>]*\/><\/div><\/div><div[^>]*><span data-slot="badge"/);
   // The bar is the only expand/collapse control; the chevron is decoration.
   expect(html.match(/aria-label="Expand /g)).toHaveLength(1);
 });
@@ -159,4 +159,31 @@ test("only a newly added card focuses its title", () => {
   // card must not steal focus from whatever the person is doing.
   expect(saved).not.toContain("autofocus");
   expect(fresh).toContain("autofocus");
+});
+
+test("a select checkbox appears only in bulk-selection mode", () => {
+  const props = {
+    draft: { ...newDraft("homework", null), title: "Essay" },
+    topics: [],
+    readings: [],
+    onOpenChange: () => {},
+    onChange: () => {},
+    onRemove: () => {},
+  };
+
+  const normal = renderToStaticMarkup(
+    createElement(AssignmentCard, { ...props, open: false }),
+  );
+  const selecting = renderToStaticMarkup(
+    createElement(AssignmentCard, {
+      ...props,
+      open: false,
+      selecting: true,
+      selected: true,
+    }),
+  );
+
+  expect(normal).not.toContain('aria-label="Select Essay"');
+  expect(selecting).toContain('aria-label="Select Essay"');
+  expect(selecting).toContain('aria-checked="true"');
 });

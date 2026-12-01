@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applyTopic,
   fromLocalInput,
   newDraft,
   newTopicDraft,
   planSave,
   planTopicSave,
+  removeDrafts,
   toDraft,
   snapToHalfHour,
   toFields,
@@ -132,5 +134,60 @@ describe("planSave", () => {
 
   test("a saved assignment missing from the drafts is a removal", () => {
     expect(planSave([], [saved]).remove).toEqual([saved]);
+  });
+});
+
+describe("applyTopic", () => {
+  test("moves only the selected drafts", () => {
+    const savedDraft = toDraft(saved);
+    const fresh = { ...newDraft(), topicKey: "t1" };
+    const next = applyTopic([savedDraft, fresh], new Set([fresh.key]), "t2");
+
+    expect(next[0]).toBe(savedDraft);
+    expect(next[1].topicKey).toBe("t2");
+    // The original list is not mutated.
+    expect(fresh.topicKey).toBe("t1");
+  });
+
+  test("null moves a selection back to no topic", () => {
+    const fresh = { ...newDraft(), topicKey: "t1" };
+    expect(applyTopic([fresh], new Set([fresh.key]), null)[0].topicKey).toBeNull();
+  });
+});
+
+describe("removeDrafts", () => {
+  const reading = (id: string, title: string): AssignmentDto => ({
+    ...saved,
+    id,
+    title,
+    kind: "reading",
+    readingIds: [],
+  });
+
+  test("removing one reading drops only that link", () => {
+    const essay: AssignmentDto = { ...saved, id: "a2", kind: "homework", readingIds: ["r1", "r2"] };
+    const next = removeDrafts(
+      [reading("r1", "One"), reading("r2", "Two"), essay].map(toDraft),
+      new Set(["r1"]),
+    );
+
+    expect(next.map((draft) => draft.id)).toEqual(["r2", "a2"]);
+    expect(next[1].readingIds).toEqual(["r2"]);
+  });
+
+  test("removing several readings clears every removed link at once", () => {
+    const essay: AssignmentDto = { ...saved, id: "a2", kind: "homework", readingIds: ["r1", "r2"] };
+    const next = removeDrafts(
+      [reading("r1", "One"), reading("r2", "Two"), essay].map(toDraft),
+      new Set(["r1", "r2"]),
+    );
+
+    expect(next).toHaveLength(1);
+    expect(next[0].readingIds).toEqual([]);
+  });
+
+  test("an unsaved draft can be removed by key", () => {
+    const fresh = { ...newDraft(), title: "Draft" };
+    expect(removeDrafts([toDraft(saved), fresh], new Set([fresh.key]))).toEqual([toDraft(saved)]);
   });
 });
