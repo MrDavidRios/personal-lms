@@ -14,6 +14,21 @@ describe("parseFields", () => {
     expect(parseFields({ topicId: null })).toEqual({ fields: {}, topicId: null });
   });
 
+  test("accepts exam links and collapses duplicates", () => {
+    const parsed = parseFields({
+      kind: "exam",
+      topicId: TOPIC_ID,
+      topicIds: [TOPIC_ID, TOPIC_ID],
+      lectureIds: [READING_ID],
+    });
+    expect(parsed).toEqual({
+      fields: { kind: "exam" },
+      topicId: TOPIC_ID,
+      topicIds: [TOPIC_ID],
+      lectureIds: [READING_ID],
+    });
+  });
+
   test("rejects malformed topic and reading ids", () => {
     expect(parseFields({ topicId: "nope" })).toEqual({ error: "bad topicId" });
     expect(parseFields({ readingIds: ["nope"] })).toEqual({ error: "bad readingIds" });

@@ -41,6 +41,9 @@ type DraftContent = {
   title: string;
   kind: AssignmentKind;
   topicKey: string | null;
+  /** Topics and lectures an exam covers, keyed like drafts. */
+  topicIds: string[];
+  lectureIds: string[];
   readingIds: string[];
   description: string;
   resources: AssignmentResource[];
@@ -91,6 +94,8 @@ export function newDraft(kind: AssignmentKind = "homework", topicKey: string | n
     title: "",
     kind,
     topicKey: kind === "reading" ? null : topicKey,
+    topicIds: [],
+    lectureIds: [],
     readingIds: [],
     description: "",
     resources: [],
@@ -123,16 +128,20 @@ export function applyTopic(
 // Collect the ids first: removing two readings at once would otherwise leave
 // the second one linked from drafts that referenced it.
 export function removeDrafts(drafts: Draft[], keys: ReadonlySet<string>): Draft[] {
-  const removedReadingIds = new Set(
+  const removedIds = new Set(
     drafts.flatMap((draft) => (keys.has(draft.key) && draft.id !== null ? [draft.id] : [])),
   );
+  const isRemoved = (ref: string) => keys.has(ref) || removedIds.has(ref);
   return drafts
     .filter((draft) => !keys.has(draft.key))
-    .map((draft) =>
-      draft.readingIds.some((id) => removedReadingIds.has(id))
-        ? { ...draft, readingIds: draft.readingIds.filter((id) => !removedReadingIds.has(id)) }
-        : draft,
-    );
+    .map((draft) => {
+      const readingIds = draft.readingIds.filter((ref) => !isRemoved(ref));
+      const lectureIds = draft.lectureIds.filter((ref) => !isRemoved(ref));
+      if (readingIds.length === draft.readingIds.length && lectureIds.length === draft.lectureIds.length) {
+        return draft;
+      }
+      return { ...draft, readingIds, lectureIds };
+    });
 }
 
 export function toDraft(a: AssignmentDto): SavedDraft {
@@ -142,6 +151,8 @@ export function toDraft(a: AssignmentDto): SavedDraft {
     title: a.title,
     kind: a.kind,
     topicKey: a.topicId,
+    topicIds: [...a.topicIds].sort(),
+    lectureIds: [...a.lectureIds].sort(),
     readingIds: [...a.readingIds].sort(),
     description: a.description ?? "",
     resources: a.resources.map((resource) => ({ ...resource })),
@@ -161,14 +172,19 @@ export function toFields(
   d: Draft,
   topicId: string | null = d.topicKey,
   readingIdFor: (ref: string) => string = (ref) => ref,
+  topicLinkFor: (ref: string) => string = (ref) => ref,
+  lectureIdFor: (ref: string) => string = (ref) => ref,
 ): AssignmentFields {
   const isReading = d.kind === "reading";
+  const isExam = d.kind === "exam";
   const startDate = isReading ? null : fromLocalInput(d.startDate);
   const dueDate = isReading ? null : fromLocalInput(d.dueDate);
   return {
     title: d.title.trim(),
     kind: d.kind,
     topicId: isReading ? null : topicId,
+    topicIds: isExam ? [...new Set(d.topicIds.map(topicLinkFor))].sort() : [],
+    lectureIds: isExam ? [...new Set(d.lectureIds.map(lectureIdFor))].sort() : [],
     readingIds: isReading
       ? []
       : [...new Set(d.readingIds.map(readingIdFor))].sort(),

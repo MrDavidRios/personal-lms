@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Eye,
   FolderKanban,
+  GraduationCap,
   PlayCircle,
   Plus,
   Trash2,
@@ -51,6 +52,13 @@ const TABS = [
     addLabel: "Add project",
     empty: "Add a project with optional dates and student reminders.",
   },
+  {
+    kind: "exam",
+    label: "Exams",
+    icon: GraduationCap,
+    addLabel: "Add exam",
+    empty: "Add a quiz or exam and link the topics and lectures it covers.",
+  },
 ] as const;
 
 const MENU_ITEM =
@@ -74,6 +82,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
   const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.kind === activeKind));
 
   const readings = editor.drafts.filter((draft) => draft.kind === "reading");
+  const lectures = editor.drafts.filter((draft) => draft.kind === "lecture");
   const linkedReadingKeys = new Set(
     editor.drafts
       .filter((draft) => draft.kind !== "reading")
@@ -221,6 +230,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               draft={draft}
               topics={editor.topicDrafts}
               readings={readings}
+              lectures={lectures}
               open={isOpen(draft.key)}
               status={editor.draftStatusByKey.get(draft.key)}
               selecting={selecting}
@@ -367,7 +377,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                 >
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-1rem)/3)] rounded-md bg-card shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                    className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-1rem)/4)] rounded-md bg-card shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
                     style={{ transform: `translateX(${activeIndex * 100}%) translateX(${activeIndex * 4}px)` }}
                   />
                   {TABS.map((tab) => {

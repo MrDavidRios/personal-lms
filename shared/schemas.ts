@@ -63,6 +63,9 @@ export const assignmentDtoSchema = z.object({
   remindAtStart: z.boolean(),
   remindBefore: z.array(reminderBeforeSchema),
   topicId: z.string().nullable(),
+  // Optional for compatibility with older function deployments.
+  topicIds: z.array(z.string()).optional().default([]),
+  lectureIds: z.array(z.string()).optional().default([]),
   readingIds: z.array(z.string()),
   state: progressStateSchema.nullable(),
 });

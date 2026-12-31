@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { NewAssignment } from "../../src/db/schema";
 import { parseRemindBefore, type ReminderOptions } from "@shared/reminders";
-import { uuidListSchema, uuidSchema } from "@shared/schemas";
+import { assignmentKindSchema, uuidListSchema, uuidSchema } from "@shared/schemas";
 
 export type AssignmentFieldUpdates = Partial<
   Pick<NewAssignment, "title" | "kind" | "description" | "resources" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore">
@@ -57,12 +57,14 @@ const remindBeforeSchema = z.unknown().transform((value, ctx) => {
 export type ParsedAssignmentFields = {
   fields: AssignmentFieldUpdates;
   topicId?: string | null;
+  topicIds?: string[];
+  lectureIds?: string[];
   readingIds?: string[];
 };
 
 const AssignmentFieldsSchema = z.object({
   title: z.string().trim().min(1, "bad title").optional(),
-  kind: z.enum(["lecture", "reading", "homework", "project"], { error: "bad kind" }).optional(),
+  kind: assignmentKindSchema.optional(),
   description: z.string().nullable().optional(),
   resources: z.array(resourceSchema).max(20).optional(),
   startDate: dateSchema.optional(),
@@ -70,6 +72,8 @@ const AssignmentFieldsSchema = z.object({
   remindAtStart: z.boolean({ error: "bad remindAtStart" }).optional(),
   remindBefore: remindBeforeSchema.optional(),
   topicId: UUID.nullable().optional(),
+  topicIds: uuidListSchema.optional(),
+  lectureIds: uuidListSchema.optional(),
   readingIds: uuidListSchema.optional(),
 });
 
@@ -83,6 +87,8 @@ const ASSIGNMENT_FIELD_KEYS = new Set<string>([
   "remindAtStart",
   "remindBefore",
   "topicId",
+  "topicIds",
+  "lectureIds",
   "readingIds",
 ]);
 
@@ -105,7 +111,7 @@ export function parseFields(body: unknown): ParsedAssignmentFields | { error: st
   const parsed = AssignmentFieldsSchema.safeParse(input);
   if (!parsed.success) return { error: errorMessage(parsed.error.issues) };
 
-  const { topicId, readingIds, ...data } = parsed.data;
+  const { topicId, topicIds, lectureIds, readingIds, ...data } = parsed.data;
   const fields: AssignmentFieldUpdates = {};
   if (data.title !== undefined) fields.title = data.title;
   if (data.kind !== undefined) fields.kind = data.kind;
@@ -117,6 +123,8 @@ export function parseFields(body: unknown): ParsedAssignmentFields | { error: st
   if (data.remindBefore !== undefined) fields.remindBefore = data.remindBefore;
   const result: ParsedAssignmentFields = { fields };
   if (topicId !== undefined) result.topicId = topicId;
+  if (topicIds !== undefined) result.topicIds = topicIds;
+  if (lectureIds !== undefined) result.lectureIds = lectureIds;
   if (readingIds !== undefined) result.readingIds = readingIds;
   return result;
 }

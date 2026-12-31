@@ -26,6 +26,8 @@ const saved: AssignmentDto = {
   remindAtStart: true,
   remindBefore: ["24h"],
   topicId: null,
+  topicIds: [],
+  lectureIds: [],
   readingIds: [],
   state: null,
 };
@@ -72,6 +74,30 @@ describe("toFields", () => {
     const f = toFields(d);
     expect(f.topicId).toBe("t1");
     expect(f.readingIds).toEqual(["r1", "r2"]);
+  });
+
+  test("exams link topics and lectures and resolve draft keys to ids", () => {
+    const d = {
+      ...toDraft(saved),
+      kind: "exam" as const,
+      topicIds: ["topic-key", "t-saved"],
+      lectureIds: ["lecture-key", "l-saved"],
+    };
+    const f = toFields(
+      d,
+      null,
+      (ref) => ref,
+      (ref) => (ref === "topic-key" ? "t-created" : ref),
+      (ref) => (ref === "lecture-key" ? "l-created" : ref),
+    );
+    expect(f.topicIds).toEqual(["t-created", "t-saved"]);
+    expect(f.lectureIds).toEqual(["l-created", "l-saved"]);
+  });
+
+  test("non-exams never send topic or lecture associations", () => {
+    const d = { ...toDraft(saved), kind: "homework" as const, topicIds: ["t1"], lectureIds: ["l1"] };
+    expect(toFields(d).topicIds).toEqual([]);
+    expect(toFields(d).lectureIds).toEqual([]);
   });
 
   test("lectures can link readings and resolve draft keys to ids", () => {

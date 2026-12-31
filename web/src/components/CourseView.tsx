@@ -61,10 +61,14 @@ function ProgressBar({
 function AssignmentRow({
   assignment,
   readings,
+  linkedTopics,
+  linkedLectures,
   onSetProgress,
 }: {
   assignment: AssignmentDto;
   readings: AssignmentDto[];
+  linkedTopics: TopicDto[];
+  linkedLectures: AssignmentDto[];
   onSetProgress?: ProgressHandler | undefined;
 }) {
   const complete = assignment.state === "complete";
@@ -136,6 +140,20 @@ function AssignmentRow({
                 ))}
               </div>
             )}
+            {(linkedTopics.length > 0 || linkedLectures.length > 0) && (
+              <div className="mt-0.5 flex flex-col gap-1 text-xs text-muted-foreground">
+                {linkedTopics.length > 0 && (
+                  <p>
+                    Covers topics: {linkedTopics.map((topic) => topic.title).join(", ")}
+                  </p>
+                )}
+                {linkedLectures.length > 0 && (
+                  <p>
+                    Covers lectures: {linkedLectures.map((lecture) => lecture.title).join(", ")}
+                  </p>
+                )}
+              </div>
+            )}
             {assignment.resources.length > 0 && (
               <div className="mt-0.5 flex flex-wrap gap-1.5">
                 {assignment.resources.map((resource, index) => (
@@ -163,12 +181,16 @@ function SectionBlock({
   open,
   onToggle,
   readingsById,
+  topicsById,
+  assignmentsById,
   onSetProgress,
 }: {
   section: Section;
   open: boolean;
   onToggle: () => void;
   readingsById: Map<string, AssignmentDto>;
+  topicsById: Map<string, TopicDto>;
+  assignmentsById: Map<string, AssignmentDto>;
   onSetProgress?: ProgressHandler | undefined;
 }) {
   const contentId = useId();
@@ -185,6 +207,12 @@ function SectionBlock({
             readings={assignment.readingIds
               .map((id) => readingsById.get(id))
               .filter((reading): reading is AssignmentDto => Boolean(reading))}
+            linkedTopics={assignment.topicIds
+              .map((id) => topicsById.get(id))
+              .filter((topic): topic is TopicDto => Boolean(topic))}
+            linkedLectures={assignment.lectureIds
+              .map((id) => assignmentsById.get(id))
+              .filter((lecture): lecture is AssignmentDto => Boolean(lecture))}
             onSetProgress={onSetProgress}
           />
         </li>
@@ -249,6 +277,8 @@ export default function CourseView({ course, assignments, topics, onSwitchView, 
     assignments.filter((assignment) => assignment.kind === "reading").map((assignment) => [assignment.id, assignment]),
   );
   const topicIds = new Set(topics.map((topic) => topic.id));
+  const topicsById = new Map(topics.map((topic) => [topic.id, topic]));
+  const assignmentsById = new Map(assignments.map((assignment) => [assignment.id, assignment]));
   const groups = topics
     .map((topic) => ({
       topic,
@@ -376,6 +406,8 @@ export default function CourseView({ course, assignments, topics, onSwitchView, 
             open={openOverrides[section.id] ?? section.id === currentSectionId}
             onToggle={() => toggleSection(section)}
             readingsById={readingsById}
+            topicsById={topicsById}
+            assignmentsById={assignmentsById}
             onSetProgress={onSetProgress}
           />
         ))}

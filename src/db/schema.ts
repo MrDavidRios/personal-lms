@@ -100,6 +100,26 @@ export const assignments = pgTable("assignments", {
     index("assignments_topic_idx").on(t.topicInternalId),
 ]);
 
+export const assignmentTopicLinks = pgTable("assignment_topic_links", {
+    assignmentInternalId: bigint("assignment_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+    topicInternalId: bigint("topic_internal_id", { mode: "bigint" })
+        .notNull().references(() => topics.internalId, { onDelete: "cascade" }),
+}, (t) => [
+    primaryKey({ columns: [t.assignmentInternalId, t.topicInternalId] }),
+    index("assignment_topic_links_topic_idx").on(t.topicInternalId),
+]);
+
+export const assignmentLectureLinks = pgTable("assignment_lecture_links", {
+    assignmentInternalId: bigint("assignment_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+    lectureInternalId: bigint("lecture_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+}, (t) => [
+    primaryKey({ columns: [t.assignmentInternalId, t.lectureInternalId] }),
+    index("assignment_lecture_links_lecture_idx").on(t.lectureInternalId),
+]);
+
 export const assignmentReadingLinks = pgTable("assignment_reading_links", {
     assignmentInternalId: bigint("assignment_internal_id", { mode: "bigint" })
         .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
@@ -141,8 +161,8 @@ export const reminders = pgTable("reminders", {
 ]);
 
 export const schema = {
-    users, deviceTokens, courses, topics, enrollments, assignments, assignmentReadingLinks,
-    assignmentProgress, reminders,
+    users, deviceTokens, courses, topics, enrollments, assignments, assignmentTopicLinks,
+    assignmentLectureLinks, assignmentReadingLinks, assignmentProgress, reminders,
 };
 
 
@@ -172,7 +192,7 @@ export type NewReminder = typeof reminders.$inferInsert;
 export type APNsEnvironment = DeviceToken["environment"]; // "sandbox" | "production"
 export type EnrollmentRole = Enrollment["role"];          // "teacher" | "student"
 export type EnrollmentState = Enrollment["state"];        // "active" | "complete"
-export type AssignmentKind = Assignment["kind"];          // "reading" | "homework" | "project"
+export type AssignmentKind = Assignment["kind"];          // "lecture" | "reading" | "homework" | "project" | "exam"
 export type ProgressState = AssignmentProgress["state"];  // "incomplete" | "complete"
 export type ReminderStatus = Reminder["status"];          // "pending" | "sent" | "cancelled"
 

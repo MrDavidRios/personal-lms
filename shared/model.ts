@@ -1,11 +1,11 @@
 export const ROLES = ["teacher", "student"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const ASSIGNMENT_KINDS = ["lecture", "reading", "homework", "project"] as const;
+export const ASSIGNMENT_KINDS = ["lecture", "reading", "homework", "project", "exam"] as const;
 export type AssignmentKind = (typeof ASSIGNMENT_KINDS)[number];
 // Kinds that can own readings. Readings themselves are informational children
-// and never stand on their own or act as parents.
-export const PARENT_KINDS = ["lecture", "homework", "project"] as const;
+// and never stand on their own or act as parents. Exams cover quizzes and exams.
+export const PARENT_KINDS = ["lecture", "homework", "project", "exam"] as const;
 export type ParentKind = (typeof PARENT_KINDS)[number];
 
 export const PROGRESS_STATES = ["incomplete", "complete"] as const;
@@ -63,6 +63,9 @@ export type AssignmentDto = {
   remindAtStart: boolean;
   remindBefore: ReminderBefore[];
   topicId: string | null;
+  // Topics and lectures an exam covers. Empty for other kinds.
+  topicIds: string[];
+  lectureIds: string[];
   readingIds: string[];
   // The requesting user's progress. Null when they have never set it.
   state: ProgressState | null;

@@ -223,32 +223,53 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
       // Create readings first, then resolve draft keys to the ids the server
       // assigned before sending parent fields.
       const readingIdByKey = new Map<string, string>();
+      const lectureIdByKey = new Map<string, string>();
       for (const draft of drafts) {
         if (draft.kind === "reading" && draft.id !== null) readingIdByKey.set(draft.key, draft.id);
+        if (draft.kind === "lecture" && draft.id !== null) lectureIdByKey.set(draft.key, draft.id);
       }
       const readingIdFor = (ref: string) => readingIdByKey.get(ref) ?? ref;
+      const topicLinkFor = (ref: string) => topicIds.get(ref) ?? ref;
+      const lectureIdFor = (ref: string) => lectureIdByKey.get(ref) ?? ref;
 
       for (const draft of plan.create.filter((item) => item.kind === "reading")) {
         const created = await api.createAssignment(username, course.id, toFields(draft, null));
         readingIdByKey.set(draft.key, created.id);
         dispatch({ type: "draft/markSaved", key: draft.key, id: created.id });
       }
-      for (const draft of plan.create.filter((item) => item.kind !== "reading")) {
+      // Create lectures before exams so an exam can link a lecture added in the
+      // same save.
+      for (const draft of plan.create.filter((item) => item.kind !== "reading" && item.kind !== "exam")) {
         const created = await api.createAssignment(
           username,
           course.id,
-          toFields(draft, topicIdFor(draft.topicKey), readingIdFor),
+          toFields(draft, topicIdFor(draft.topicKey), readingIdFor, topicLinkFor, lectureIdFor),
         );
+        if (draft.kind === "lecture") lectureIdByKey.set(draft.key, created.id);
         dispatch({ type: "draft/markSaved", key: draft.key, id: created.id });
+      }
+      for (const draft of plan.create.filter((item) => item.kind === "exam")) {
+        await api.createAssignment(
+          username,
+          course.id,
+          toFields(draft, topicIdFor(draft.topicKey), readingIdFor, topicLinkFor, lectureIdFor),
+        );
       }
       for (const draft of plan.update.filter((item) => item.kind === "reading")) {
         await api.updateAssignment(username, draft.id, toFields(draft, null));
       }
-      for (const draft of plan.update.filter((item) => item.kind !== "reading")) {
+      for (const draft of plan.update.filter((item) => item.kind !== "reading" && item.kind !== "exam")) {
         await api.updateAssignment(
           username,
           draft.id,
-          toFields(draft, topicIdFor(draft.topicKey), readingIdFor),
+          toFields(draft, topicIdFor(draft.topicKey), readingIdFor, topicLinkFor, lectureIdFor),
+        );
+      }
+      for (const draft of plan.update.filter((item) => item.kind === "exam")) {
+        await api.updateAssignment(
+          username,
+          draft.id,
+          toFields(draft, topicIdFor(draft.topicKey), readingIdFor, topicLinkFor, lectureIdFor),
         );
       }
       for (const assignment of plan.remove) await api.deleteAssignment(username, assignment.id);

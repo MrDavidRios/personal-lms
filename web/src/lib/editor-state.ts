@@ -71,7 +71,16 @@ function markTopicSaved(topicDrafts: TopicDraft[], key: string, id: string): Top
 }
 
 function withoutTopic(drafts: Draft[], topicKey: string): Draft[] {
-  return drafts.map((draft) => (draft.topicKey === topicKey ? { ...draft, topicKey: null } : draft));
+  return drafts.map((draft) => {
+    const clearPrimary = draft.topicKey === topicKey;
+    const clearLinked = draft.topicIds.includes(topicKey);
+    if (!clearPrimary && !clearLinked) return draft;
+    return {
+      ...draft,
+      topicKey: clearPrimary ? null : draft.topicKey,
+      topicIds: draft.topicIds.filter((id) => id !== topicKey),
+    };
+  });
 }
 
 function assertNever(action: never): never {

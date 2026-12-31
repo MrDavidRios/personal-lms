@@ -14,7 +14,7 @@ export type ParsedManifest = {
     }[];
     assignments: {
         title: string;
-        kind: "lecture" | "homework" | "project";
+        kind: "lecture" | "homework" | "project" | "exam";
         description: string | null;
         resources: { label: string; url: string }[];
         topicIndex: number | null;

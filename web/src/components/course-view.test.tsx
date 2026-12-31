@@ -12,6 +12,8 @@ const base = {
   remindAtStart: false,
   remindBefore: [],
   topicId: null,
+  topicIds: [],
+  lectureIds: [],
   readingIds: [],
   state: null,
 } satisfies Omit<AssignmentDto, "id" | "title" | "kind">;
@@ -125,4 +127,31 @@ test("shows an all-caught-up state instead of an up-next item", () => {
   expect(html).toContain("All caught up");
   expect(html).not.toContain("Up next");
   expect(html).toContain("100%");
+});
+
+test("exams list the topics and lectures they cover", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        { ...lecture, id: "l1", title: "Lecture 1", topicId: "t1", readingIds: [] },
+        {
+          ...base,
+          id: "e1",
+          title: "Midterm",
+          kind: "exam",
+          topicId: "t1",
+          topicIds: ["t1", "t2"],
+          lectureIds: ["l1"],
+        },
+      ],
+      topics: [
+        { id: "t1", title: "Circuits", position: 0 },
+        { id: "t2", title: "Signals", position: 1 },
+      ],
+    }),
+  );
+
+  expect(html).toContain("Covers topics: Circuits, Signals");
+  expect(html).toContain("Covers lectures: Lecture 1");
 });

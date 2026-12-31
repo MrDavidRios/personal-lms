@@ -23,6 +23,8 @@ const first: AssignmentDto = {
   remindAtStart: false,
   remindBefore: [],
   topicId: "t1",
+  topicIds: [],
+  lectureIds: [],
   readingIds: [],
   state: null,
 };
@@ -88,6 +90,26 @@ describe("editorReducer", () => {
 
     expect(state.topicDrafts).toEqual([]);
     expect(draftById(state, first.id).topicKey).toBeNull();
+  });
+
+  test("removing a topic also unlinks it from exams covering it", () => {
+    const exam: AssignmentDto = {
+      ...first,
+      id: "e1",
+      title: "Midterm",
+      kind: "exam",
+      topicId: "t1",
+      topicIds: ["t1", "t2"],
+    };
+    let state = createEditorState({
+      ...source,
+      assignments: [exam, ...source.assignments],
+      topics: [topic, { id: "t2", title: "Other", position: 1 }],
+    });
+    state = editorReducer(state, { type: "topic/remove", key: "t1" });
+    const draft = draftById(state, "e1");
+    expect(draft.topicKey).toBeNull();
+    expect(draft.topicIds).toEqual(["t2"]);
   });
 
   test("marking a draft saved gives update plans a concrete id", () => {

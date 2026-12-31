@@ -20,6 +20,8 @@ type Props = {
   topics: TopicDraft[];
   /** Every reading draft in the course, shared between its parent items. */
   readings: Draft[];
+  /** Every lecture draft in the course, for exam associations. */
+  lectures?: Draft[];
   open: boolean;
   status?: DraftStatus | undefined;
   /** Whether the editor is in bulk-selection mode. */
@@ -49,6 +51,7 @@ const TITLE_LABELS: Record<Draft["kind"], string> = {
   reading: "Reading title",
   homework: "Assignment title",
   project: "Project title",
+  exam: "Exam title",
 };
 
 const UNTITLED: Record<Draft["kind"], string> = {
@@ -56,6 +59,7 @@ const UNTITLED: Record<Draft["kind"], string> = {
   reading: "Untitled reading",
   homework: "Untitled assignment",
   project: "Untitled project",
+  exam: "Untitled exam",
 };
 
 // Compact due line for the collapsed header, e.g. "Due 11/29/26 at 11:00 AM".
@@ -70,6 +74,7 @@ function AssignmentCard({
   draft,
   topics,
   readings,
+  lectures = [],
   open,
   status,
   selecting,
@@ -104,6 +109,10 @@ function AssignmentCard({
 
   function toggleBefore(value: ReminderBefore, on: boolean) {
     set("remindBefore", on ? [...draft.remindBefore, value] : draft.remindBefore.filter((v) => v !== value));
+  }
+
+  function toggleLink(field: "topicIds" | "lectureIds", ref: string, on: boolean) {
+    set(field, on ? [...new Set([...draft[field], ref])] : draft[field].filter((value) => value !== ref));
   }
 
   return (
@@ -211,6 +220,64 @@ function AssignmentCard({
             />
           </div>
         </section>
+
+        {draft.kind === "exam" && (
+          <>
+            <fieldset className="rounded-xl border bg-muted/40 p-3">
+              <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">
+                Topics covered
+              </legend>
+              {topics.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Add topics to the course to link them.</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {topics.map((topic) => {
+                    const id = idFor(`exam-topic-${topic.key}`);
+                    return (
+                      <div key={topic.key} className="flex items-center gap-2">
+                        <Checkbox
+                          id={id}
+                          checked={draft.topicIds.includes(topic.key)}
+                          onCheckedChange={(checked) => toggleLink("topicIds", topic.key, checked === true)}
+                        />
+                        <Label htmlFor={id} className="font-normal">
+                          {topicTitle(topic)}
+                        </Label>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
+
+            <fieldset className="rounded-xl border bg-muted/40 p-3">
+              <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">
+                Lectures covered
+              </legend>
+              {lectures.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Add lectures to the course to link them.</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {lectures.map((lecture) => {
+                    const id = idFor(`exam-lecture-${lecture.key}`);
+                    return (
+                      <div key={lecture.key} className="flex items-center gap-2">
+                        <Checkbox
+                          id={id}
+                          checked={draft.lectureIds.includes(lecture.key)}
+                          onCheckedChange={(checked) => toggleLink("lectureIds", lecture.key, checked === true)}
+                        />
+                        <Label htmlFor={id} className="font-normal">
+                          {lecture.title.trim() || "Untitled lecture"}
+                        </Label>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
+          </>
+        )}
 
         {draft.kind !== "reading" && (
           <fieldset className="rounded-xl border bg-muted/40 p-3">

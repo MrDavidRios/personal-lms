@@ -28,14 +28,15 @@ const SECTION_ORDER = [
 
 // OCW publishes resources by type rather than by kind. Lecture videos and
 // lecture notes are lectures; the textbook readings page is a reading;
-// problem sets and exams are homework; labs are projects.
+// problem sets are homework; labs are projects; exams and quizzes are exams.
 const KIND_BY_RESOURCE_TYPE: Record<string, AssignmentKind> = {
   "Lecture Videos": "lecture",
   "Lecture Notes": "lecture",
   Readings: "reading",
   "Problem Sets": "homework",
   "Laboratory Assignments": "project",
-  Exams: "homework",
+  Exams: "exam",
+  Quizzes: "exam",
 };
 
 // A lecture resource's type tells the student which modality the link opens.
