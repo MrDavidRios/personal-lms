@@ -510,8 +510,9 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
   }
 
   // The Readings page table is prose rather than resources. Create one
-  // reading per distinct chapter and attach L# rows to the lecture resources
-  // whose titles say "Lecture N". Recitation rows (R#) stay unlinked.
+  // reading per distinct chapter and attach L# and R# rows to the lecture
+  // resources whose titles say "Lecture N". Recitation readings are
+  // supplementary; one whose lecture isn't in the ZIP stays unlinked.
   const pageHtml = (slug: string): string => {
     const parsedPage = RawPageSchema.safeParse(json(`pages/${slug}/data.json`));
     const page = parsedPage.success ? parsedPage.data : null;
@@ -527,7 +528,8 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
       description: null,
       resources: textbookLink ? [{ label: "Resource", url: textbookLink }] : [],
     });
-    const match = /^L(\d+)/i.exec(row.session);
+    // Recitation sessions carry the same lecture number (R4a -> Lecture 4).
+    const match = /^[LR](\d+)/i.exec(row.session);
     if (!match) continue;
     const lectureNumber = Number(match[1]);
     const indexes = lectureReadings.get(lectureNumber) ?? new Set<number>();

@@ -187,13 +187,47 @@ describe("parseOcwZip", () => {
     expect(manifest.readings.every((r) => r.resources.length > 0)).toBe(true);
     const byTitle = manifest.assignments.map((a) => [a.title, a.kind, a.readingIndexes]);
     expect(byTitle).toEqual([
-      ["Lecture 1: Introduction", "lecture", [0]],
+      // R1 is a supplementary reading for Lecture 1.
+      ["Lecture 1: Introduction", "lecture", [0, 1]],
       ["Lecture 2: Analysis", "lecture", [2]],
       ["Homework 1", "homework", []],
     ]);
     // Reading-table lecture rows become one ordered unit when no quiz rows split them.
     expect(manifest.units).toEqual([{ title: "Introduction" }]);
     expect(manifest.assignments.map((a) => a.unitIndex)).toEqual([0, 0, null]);
+  });
+
+  test("links recitation readings to their lecture and leaves missing lectures unlinked", () => {
+    const zip = courseZip({
+      "pages/readings/data.json": {
+        title: "Readings",
+        content: `
+          <table>
+            <thead><tr><th>SES #</th><th>TOPICS</th><th>READINGS</th></tr></thead>
+            <tbody>
+              <tr><td>L2</td><td>Analysis</td><td>Chapter 3</td></tr>
+              <tr><td>R2</td><td>Review</td><td>Chapter 3.5</td></tr>
+              <tr><td>R2a</td><td>More review</td><td>Chapter 3.6</td></tr>
+              <tr><td>R9</td><td>No lecture</td><td>Chapter 7.5</td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+    });
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.assignments.find((a) => a.title === "Lecture 2: Analysis")?.readingIndexes).toEqual([
+      0, 1, 2,
+    ]);
+    expect(manifest.readings.map((r) => r.title)).toEqual([
+      "Chapter 3",
+      "Chapter 3.5",
+      "Chapter 3.6",
+      "Chapter 7.5",
+    ]);
+    const linked = new Set(
+      manifest.assignments.flatMap((assignment) => assignment.readingIndexes),
+    );
+    expect(linked.has(3)).toBe(false);
   });
 
   test("derives units from a calendar table and prefers it over readings", () => {

@@ -42,7 +42,7 @@ export function buildRows(drafts: Draft[], unitDrafts: UnitDraft[]): AssignmentR
     rows.push({
       type: "header",
       key: `header-${group.id}`,
-      groupKey: group.id,
+      groupKey: group.groupKey,
       title: group.title,
       draftKeys: group.groupDrafts.map((draft) => draft.key),
     });
