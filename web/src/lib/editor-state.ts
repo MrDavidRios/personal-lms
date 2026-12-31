@@ -38,6 +38,7 @@ export type EditorAction =
   | { type: "draft/remove"; key: string }
   | { type: "draft/removeMany"; keys: ReadonlySet<string> }
   | { type: "draft/moveToTopic"; keys: ReadonlySet<string>; topicKey: string | null }
+  | { type: "draft/setHidden"; keys: ReadonlySet<string>; hidden: boolean }
   | { type: "draft/replace"; drafts: Draft[] }
   | { type: "draft/markSaved"; key: string; id: string }
   | { type: "topic/add" }
@@ -135,6 +136,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, drafts: removeDrafts(state.drafts, action.keys) };
     case "draft/moveToTopic":
       return { ...state, drafts: applyTopic(state.drafts, action.keys, action.topicKey) };
+    case "draft/setHidden":
+      return {
+        ...state,
+        drafts: state.drafts.map((draft) =>
+          action.keys.has(draft.key) && draft.kind !== "reading"
+            ? { ...draft, hidden: action.hidden }
+            : draft,
+        ),
+      };
     case "draft/replace":
       return { ...state, drafts: action.drafts };
     case "draft/markSaved":

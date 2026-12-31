@@ -93,6 +93,25 @@ describe("editorReducer", () => {
     expect(draftById(state, first.id).topicKey).toBeNull();
   });
 
+  test("bulk visibility edits hide and show selected non-reading drafts", () => {
+    let state = createEditorState({
+      ...source,
+      assignments: [...source.assignments, { ...first, id: "r1", title: "Reading", kind: "reading" }],
+    });
+    state = editorReducer(state, {
+      type: "draft/setHidden",
+      keys: new Set(["a1", "a2", "r1"]),
+      hidden: true,
+    });
+    expect(draftById(state, "a1").hidden).toBe(true);
+    expect(draftById(state, "a2").hidden).toBe(true);
+    expect(draftById(state, "r1").hidden).toBe(false);
+
+    state = editorReducer(state, { type: "draft/setHidden", keys: new Set(["a1"]), hidden: false });
+    expect(draftById(state, "a1").hidden).toBe(false);
+    expect(draftById(state, "a2").hidden).toBe(true);
+  });
+
   test("removing a topic also unlinks it from exams covering it", () => {
     const exam: AssignmentDto = {
       ...first,

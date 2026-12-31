@@ -143,6 +143,22 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     [drafts, topicDrafts, queueUndo],
   );
 
+  const setHiddenMany = useCallback(
+    (keys: ReadonlySet<string>, hidden: boolean) => {
+      const count = drafts.filter((draft) => keys.has(draft.key) && draft.kind !== "reading").length;
+      if (!count) return;
+      const before = drafts;
+      dispatch({ type: "draft/setHidden", keys, hidden });
+      queueUndo(
+        `${hidden ? "Hid" : "Showed"} ${count} ${count === 1 ? "assignment" : "assignments"} ${
+          hidden ? "from" : "to"
+        } students`,
+        () => dispatch({ type: "draft/replace", drafts: before }),
+      );
+    },
+    [drafts, queueUndo],
+  );
+
   const removeMany = useCallback(
     (keys: ReadonlySet<string>) => {
       const count = drafts.filter((draft) => keys.has(draft.key)).length;
@@ -314,6 +330,7 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     updateDraft,
     removeDraft,
     moveToTopic,
+    setHiddenMany,
     removeMany,
     save,
   };

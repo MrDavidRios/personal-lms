@@ -5,6 +5,7 @@ import {
   ChevronsUpDown,
   ClipboardList,
   Eye,
+  EyeOff,
   FolderKanban,
   GraduationCap,
   PlayCircle,
@@ -533,6 +534,37 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                       {topic.title.trim() || "Untitled topic"}
                     </DropdownMenu.Item>
                   ))}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <Button variant="outline" size="sm" disabled={editor.saving || activeSelection.size === 0}>
+                  Visibility <ChevronDown aria-hidden="true" />
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  side="top"
+                  align="start"
+                  sideOffset={4}
+                  className="z-50 w-56 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+                >
+                  <DropdownMenu.Label className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                    Change visibility of selected
+                  </DropdownMenu.Label>
+                  <DropdownMenu.Item
+                    onSelect={() => editor.setHiddenMany(activeSelection, true)}
+                    className={MENU_ITEM}
+                  >
+                    <EyeOff aria-hidden="true" /> Hide from students
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    onSelect={() => editor.setHiddenMany(activeSelection, false)}
+                    className={MENU_ITEM}
+                  >
+                    <Eye aria-hidden="true" /> Show to students
+                  </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
