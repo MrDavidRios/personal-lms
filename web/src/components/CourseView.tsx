@@ -477,7 +477,8 @@ export default function CourseView({
     <div className="flex h-full min-h-0 overflow-hidden">
       <aside className="hidden w-72 shrink-0 flex-col overflow-y-auto border-r border-border bg-card lg:flex">
         <div className="border-b p-4">
-          <div className="flex flex-col gap-3 rounded-lg border-l-4 border-primary bg-accent/50 p-3">
+          <div className="flex flex-col gap-2">
+            <p className="text-sm leading-snug font-semibold text-primary">{course.title}</p>
             {course.thumbnailUrl ? (
               <img
                 src={course.thumbnailUrl}
@@ -489,14 +490,6 @@ export default function CourseView({
                 <BookOpen aria-hidden="true" className="size-8" />
               </span>
             )}
-            <div className="min-w-0">
-              <p className="text-sm leading-snug font-semibold text-primary">{course.title}</p>
-              {units.length > 0 && (
-                <p className="mt-0.5 text-[0.68rem] font-medium tracking-wide text-muted-foreground uppercase">
-                  {units.length} {units.length === 1 ? "unit" : "units"}
-                </p>
-              )}
-            </div>
           </div>
           <div className="px-1 text-sm">
             <CourseSummary
