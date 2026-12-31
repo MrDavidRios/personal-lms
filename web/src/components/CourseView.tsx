@@ -478,7 +478,7 @@ export default function CourseView({
       <aside className="hidden w-72 shrink-0 flex-col overflow-y-auto border-r border-border bg-card lg:flex">
         <div className="border-b p-4">
           <div className="flex flex-col gap-2">
-            <p className="text-sm leading-snug font-semibold text-primary">{course.title}</p>
+            <p className="text-base leading-snug font-semibold text-foreground">{course.title}</p>
             {course.thumbnailUrl ? (
               <img
                 src={course.thumbnailUrl}
