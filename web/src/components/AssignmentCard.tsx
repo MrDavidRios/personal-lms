@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, EyeOff, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { memo } from "react";
 import { format } from "date-fns";
 import { DropdownMenu } from "radix-ui";
@@ -218,7 +218,15 @@ function AssignmentCard({
       meta={
         status || (draft.hidden && draft.kind !== "reading") ? (
           <>
-            {draft.hidden && draft.kind !== "reading" && <Badge variant="outline">Hidden</Badge>}
+            {draft.hidden && draft.kind !== "reading" && (
+              <span
+                title="Hidden from students"
+                aria-label="Hidden from students"
+                className="inline-flex text-muted-foreground"
+              >
+                <EyeOff aria-hidden="true" className="size-3.5" />
+              </span>
+            )}
             {status && (
               <Badge variant={status === "new" ? "default" : "outline"} title={STATUS_HINTS[status]}>
                 {STATUS_LABELS[status]}
