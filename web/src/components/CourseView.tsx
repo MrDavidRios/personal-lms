@@ -14,6 +14,7 @@ import { Page } from "@/components/Page";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { formatDateTime } from "@/lib/format";
 import { unitLabel } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,11 @@ function ProgressBar({
   );
 }
 
-function KindIcon({ kind }: { kind: AssignmentKind }) {
+function kindLabel(kind: AssignmentKind) {
+  return kind.charAt(0).toUpperCase() + kind.slice(1);
+}
+
+function KindIcon({ kind, className }: { kind: AssignmentKind; className?: string }) {
   const Icon =
     kind === "lecture"
       ? PlayCircle
@@ -81,7 +86,12 @@ function KindIcon({ kind }: { kind: AssignmentKind }) {
           : kind === "exam"
             ? ClipboardCheck
             : FileText;
-  return <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />;
+  return (
+    <Icon
+      aria-hidden="true"
+      className={cn("size-4 shrink-0 text-muted-foreground", className)}
+    />
+  );
 }
 
 function AssignmentRow({
@@ -115,7 +125,7 @@ function AssignmentRow({
           className="mt-0.5"
         />
       )}
-      <KindIcon kind={assignment.kind} />
+      <KindIcon kind={assignment.kind} className="mt-0.5" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h3
           className={cn(
@@ -582,7 +592,14 @@ export default function CourseView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="font-heading text-base font-medium">{nextAssignment.title}</p>
-                  <KindIcon kind={nextAssignment.kind} />
+                  <Tooltip content={kindLabel(nextAssignment.kind)}>
+                    <span
+                      tabIndex={0}
+                      className="inline-flex shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <KindIcon kind={nextAssignment.kind} />
+                    </span>
+                  </Tooltip>
                 </div>
                 {nextAssignment.resources.length > 0 && (
                   <div className="flex flex-wrap gap-2">
