@@ -221,7 +221,7 @@ function AssignmentCard({
           <>
             {draft.hidden && draft.kind !== "reading" && (
               <Tooltip content="Hidden from students">
-                <span className="inline-flex text-muted-foreground">
+                <span className="pointer-events-auto inline-flex text-muted-foreground">
                   <EyeOff aria-hidden="true" className="size-3.5" />
                   <span className="sr-only">Hidden from students</span>
                 </span>
