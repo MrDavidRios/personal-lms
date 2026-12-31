@@ -38,6 +38,7 @@ export type EditorAction =
   | { type: "draft/remove"; key: string }
   | { type: "draft/removeMany"; keys: ReadonlySet<string> }
   | { type: "draft/moveToUnit"; keys: ReadonlySet<string>; unitKey: string | null }
+  | { type: "draft/move"; key: string; direction: "up" | "down" }
   | { type: "draft/setHidden"; keys: ReadonlySet<string>; hidden: boolean }
   | { type: "draft/replace"; drafts: Draft[] }
   | { type: "draft/markSaved"; key: string; id: string }
@@ -72,6 +73,58 @@ function markUnitSaved(unitDrafts: UnitDraft[], key: string, id: string): UnitDr
   return unitDrafts.map((unit) => (unit.key === key ? { ...unit, id } : unit));
 }
 
+function nextDraftPosition(drafts: Draft[]): number {
+  return drafts.reduce((max, draft) => Math.max(max, draft.position), -1) + 1;
+}
+
+function draftGroup(draft: Draft, knownUnitKeys: ReadonlySet<string>): string {
+  return draft.unitKey && knownUnitKeys.has(draft.unitKey) ? draft.unitKey : "uncategorized";
+}
+
+// Moves a draft one slot within its visible group (same tab and unit). Swapping
+// the two positions keeps unrelated rows untouched. If the two neighbors share
+// a position (legacy data), only that group is renumbered so the swap works.
+function moveDraft(
+  drafts: Draft[],
+  key: string,
+  direction: "up" | "down",
+  unitDrafts: UnitDraft[],
+): Draft[] {
+  const target = drafts.find((draft) => draft.key === key);
+  if (!target) return drafts;
+
+  const knownUnitKeys = new Set(unitDrafts.map((unit) => unit.key));
+  const group = draftGroup(target, knownUnitKeys);
+  const siblings = drafts.filter(
+    (draft) => draft.kind === target.kind && draftGroup(draft, knownUnitKeys) === group,
+  );
+  const fromIndex = siblings.findIndex((draft) => draft.key === key);
+  const toIndex = fromIndex + (direction === "up" ? -1 : 1);
+  const neighbor = siblings[toIndex];
+  if (fromIndex === -1 || !neighbor) return drafts;
+
+  let working = drafts;
+  if (target.position === neighbor.position) {
+    const base = Math.min(...siblings.map((draft) => draft.position));
+    const positions = new Map(siblings.map((draft, index) => [draft.key, base + index]));
+    working = drafts.map((draft) => {
+      const position = positions.get(draft.key);
+      return position === undefined || position === draft.position ? draft : { ...draft, position };
+    });
+  }
+  const moved = working.find((draft) => draft.key === key);
+  const swapped = working.find((draft) => draft.key === neighbor.key);
+  if (!moved || !swapped || moved.position === swapped.position) return drafts;
+
+  return working
+    .map((draft) => {
+      if (draft.key === moved.key) return { ...draft, position: swapped.position };
+      if (draft.key === swapped.key) return { ...draft, position: moved.position };
+      return draft;
+    })
+    .sort((a, b) => a.position - b.position);
+}
+
 function withoutUnit(drafts: Draft[], unitKey: string): Draft[] {
   return drafts.map((draft) => {
     const clearPrimary = draft.unitKey === unitKey;
@@ -98,9 +151,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "details/thumbnailUrl":
       return { ...state, thumbnailUrl: action.value };
     case "draft/add":
-      return { ...state, drafts: [...state.drafts, newDraft(action.kind, action.unitKey)] };
+      return {
+        ...state,
+        drafts: [
+          ...state.drafts,
+          newDraft(action.kind, action.unitKey, nextDraftPosition(state.drafts)),
+        ],
+      };
     case "draft/addReadingTo": {
-      const reading = newDraft("reading");
+      const reading = newDraft("reading", null, nextDraftPosition(state.drafts));
       const drafts = state.drafts.map((draft) =>
         draft.key === action.parentKey
           ? { ...draft, readingIds: [...new Set([...draft.readingIds, reading.key])] }
@@ -137,6 +196,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, drafts: removeDrafts(state.drafts, action.keys) };
     case "draft/moveToUnit":
       return { ...state, drafts: applyUnit(state.drafts, action.keys, action.unitKey) };
+    case "draft/move": {
+      const drafts = moveDraft(state.drafts, action.key, action.direction, state.unitDrafts);
+      return drafts === state.drafts ? state : { ...state, drafts };
+    }
     case "draft/setHidden":
       return {
         ...state,

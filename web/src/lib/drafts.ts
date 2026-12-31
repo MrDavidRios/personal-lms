@@ -40,6 +40,7 @@ type DraftContent = {
   key: string; // stable React key, also for unsaved drafts
   title: string;
   kind: AssignmentKind;
+  position: number;
   unitKey: string | null;
   /** Units and lectures an exam covers, keyed like drafts. */
   unitIds: string[];
@@ -88,12 +89,17 @@ export function snapToHalfHour(value: string): string {
   return toLocalInput(date.toISOString());
 }
 
-export function newDraft(kind: AssignmentKind = "homework", unitKey: string | null = null): NewDraft {
+export function newDraft(
+  kind: AssignmentKind = "homework",
+  unitKey: string | null = null,
+  position = 0,
+): NewDraft {
   return {
     key: crypto.randomUUID(),
     id: null,
     title: "",
     kind,
+    position,
     unitKey: kind === "reading" ? null : unitKey,
     unitIds: [],
     lectureIds: [],
@@ -152,6 +158,7 @@ export function toDraft(a: AssignmentDto): SavedDraft {
     id: a.id,
     title: a.title,
     kind: a.kind,
+    position: a.position,
     unitKey: a.unitId,
     unitIds: [...a.unitIds].sort(),
     lectureIds: [...a.lectureIds].sort(),
@@ -185,6 +192,7 @@ export function toFields(
   return {
     title: d.title.trim(),
     kind: d.kind,
+    position: d.position,
     unitId: isReading ? null : unitId,
     unitIds: isExam ? [...new Set(d.unitIds.map(unitLinkFor))].sort() : [],
     lectureIds: isExam ? [...new Set(d.lectureIds.map(lectureIdFor))].sort() : [],

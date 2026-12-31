@@ -9,7 +9,7 @@ export type AssignmentRow =
       title: string | null;
       draftKeys: string[];
     }
-  | { type: "card"; key: string; draft: Draft; lastInGroup: boolean };
+  | { type: "card"; key: string; draft: Draft; firstInGroup: boolean; lastInGroup: boolean };
 
 // Flatten the unit groups (plus the uncategorized tail) into a single row list
 // so the virtualizer can window over it. Order matches the selection order the
@@ -51,6 +51,7 @@ export function buildRows(drafts: Draft[], unitDrafts: UnitDraft[]): AssignmentR
         type: "card",
         key: draft.key,
         draft,
+        firstInGroup: index === 0,
         lastInGroup: index === group.groupDrafts.length - 1,
       });
     });

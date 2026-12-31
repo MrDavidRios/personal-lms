@@ -105,6 +105,10 @@ export function useCourseEditor({ course, assignments, units, onSaved }: Options
     dispatch({ type: "draft/update", key, draft: next });
   }, []);
 
+  const moveDraft = useCallback((key: string, direction: "up" | "down") => {
+    dispatch({ type: "draft/move", key, direction });
+  }, []);
+
   const clearUndo = useCallback(() => {
     if (undoToast.current === null) return;
     toast.dismiss(undoToast.current);
@@ -335,6 +339,7 @@ export function useCourseEditor({ course, assignments, units, onSaved }: Options
     linkReading,
     unlinkReading,
     updateDraft,
+    moveDraft,
     removeDraft,
     moveToUnit,
     setHiddenMany,

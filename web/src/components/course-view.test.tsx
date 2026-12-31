@@ -12,6 +12,7 @@ const base = {
   remindAtStart: false,
   remindBefore: [],
   hidden: false,
+  position: 0,
   unitId: null,
   unitIds: [],
   lectureIds: [],

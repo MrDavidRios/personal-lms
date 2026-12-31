@@ -400,6 +400,7 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
                             isOpen={isOpen}
                             onOpenChange={setDraftOpen}
                             onChange={editor.updateDraft}
+                            onMoveDraft={editor.moveDraft}
                             onRemove={editor.removeDraft}
                             onSelect={selectDraft}
                             onAddReading={editor.addReadingTo}
