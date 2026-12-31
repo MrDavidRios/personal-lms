@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Eye, EyeOff, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Eye, EyeOff, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { memo } from "react";
 import { format } from "date-fns";
 import { DropdownMenu } from "radix-ui";
@@ -30,9 +30,12 @@ type Props = {
   /** Whether the editor is in bulk-selection mode. */
   selecting?: boolean | undefined;
   selected?: boolean | undefined;
+  canMoveUp?: boolean | undefined;
+  canMoveDown?: boolean | undefined;
   onSelect?: ((key: string, selected: boolean, range: boolean) => void) | undefined;
   onOpenChange: (key: string, open: boolean) => void;
   onChange: (key: string, draft: Draft) => void;
+  onMove?: ((key: string, direction: "up" | "down") => void) | undefined;
   onRemove: (key: string) => void;
   onAddReading?: ((parentKey: string) => void) | undefined;
   onLinkReading?: ((parentKey: string, readingKey: string) => void) | undefined;
@@ -230,9 +233,12 @@ function AssignmentCard({
   status,
   selecting,
   selected,
+  canMoveUp,
+  canMoveDown,
   onSelect,
   onOpenChange,
   onChange,
+  onMove,
   onRemove,
   onAddReading,
   onLinkReading,
@@ -320,6 +326,32 @@ function AssignmentCard({
       action={
         <div className="flex min-w-0 items-center gap-2">
           {collapsedDue && <span className="truncate text-xs text-muted-foreground">{collapsedDue}</span>}
+          {onMove && (
+            <div className="flex items-center gap-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={!canMoveUp}
+                onClick={() => onMove(draft.key, "up")}
+                aria-label={`Move ${draft.title.trim() || untitled} up`}
+                title="Move up"
+              >
+                <ArrowUp aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={!canMoveDown}
+                onClick={() => onMove(draft.key, "down")}
+                aria-label={`Move ${draft.title.trim() || untitled} down`}
+                title="Move down"
+              >
+                <ArrowDown aria-hidden="true" />
+              </Button>
+            </div>
+          )}
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <Button variant="ghost" size="icon" aria-label="Assignment actions">
@@ -622,9 +654,12 @@ function assignmentCardPropsEqual(prev: Props, next: Props) {
     prev.status !== next.status ||
     prev.selecting !== next.selecting ||
     prev.selected !== next.selected ||
+    prev.canMoveUp !== next.canMoveUp ||
+    prev.canMoveDown !== next.canMoveDown ||
     prev.onSelect !== next.onSelect ||
     prev.onOpenChange !== next.onOpenChange ||
     prev.onChange !== next.onChange ||
+    prev.onMove !== next.onMove ||
     prev.onRemove !== next.onRemove ||
     prev.onAddReading !== next.onAddReading ||
     prev.onLinkReading !== next.onLinkReading ||

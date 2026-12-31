@@ -95,7 +95,7 @@ export const assignments = pgTable("assignments", {
         .notNull().default(sql`'{24h}'`),
     // Hidden assignments stay visible to teachers but not students.
     hidden: boolean("hidden").notNull().default(false),
-    // Course order for lists that have no due date (imported courses).
+    // Manual course order shared by the editor and the course view.
     position: integer("position").notNull().default(0),
 }, (t) => [
     index("assignments_course_idx").on(t.courseInternalId),

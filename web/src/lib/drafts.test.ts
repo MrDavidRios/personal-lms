@@ -26,6 +26,7 @@ const saved: AssignmentDto = {
   remindAtStart: true,
   remindBefore: ["24h"],
   hidden: false,
+  position: 0,
   unitId: null,
   unitIds: [],
   lectureIds: [],

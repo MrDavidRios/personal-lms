@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveUser, isUuid, corsMiddleware, asRecord } from "../utils";
@@ -48,6 +48,7 @@ function toPublic(
         remindAtStart: row.remindAtStart,
         remindBefore: row.remindBefore,
         hidden: row.hidden,
+        position: row.position,
         unitId,
         unitIds,
         lectureIds,
@@ -143,6 +144,16 @@ async function readingIdsByAssignment(ids: bigint[]): Promise<Map<bigint, string
         grouped.set(row.assignmentInternalId, current);
     }
     return grouped;
+}
+
+async function nextAssignmentPosition(courseInternalId: bigint): Promise<number> {
+    const [last] = await db
+        .select({ position: assignments.position })
+        .from(assignments)
+        .where(eq(assignments.courseInternalId, courseInternalId))
+        .orderBy(desc(assignments.position))
+        .limit(1);
+    return (last?.position ?? -1) + 1;
 }
 
 async function unitPublicId(unitInternalId: bigint | null): Promise<string | null> {
@@ -345,7 +356,7 @@ app.get("/courses/:courseId/assignments", async (c) => {
         .from(assignments)
         .leftJoin(units, eq(units.internalId, assignments.unitInternalId))
         .where(eq(assignments.courseInternalId, course.internalId))
-        .orderBy(asc(assignments.dueDate), asc(assignments.position), asc(assignments.title));
+        .orderBy(asc(assignments.position), asc(assignments.title));
     const rows = course.role === "teacher"
         ? allRows
         : allRows.filter((row) => isVisibleToRole(row.assignment, course.role));
@@ -431,6 +442,7 @@ app.post("/courses/:courseId/assignments", async (c) => {
 
     const invalid = validateOptions(options);
     if (invalid) return c.json({ error: invalid }, 400);
+    const position = fields.position ?? (await nextAssignmentPosition(course.internalId));
 
     const created = await db.transaction(async (tx) => {
         const [assignment] = await tx
@@ -439,6 +451,7 @@ app.post("/courses/:courseId/assignments", async (c) => {
                 ...fields,
                 title,
                 kind,
+                position,
                 courseInternalId: course.internalId,
                 unitInternalId,
                 remindAtStart: options.remindAtStart,

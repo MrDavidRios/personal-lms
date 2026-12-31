@@ -64,6 +64,8 @@ export const assignmentDtoSchema = z.object({
   remindBefore: z.array(reminderBeforeSchema),
   // Optional for compatibility with older function deployments.
   hidden: z.boolean().optional().default(false),
+  // Optional for compatibility with older function deployments.
+  position: z.number().int().optional().default(0),
   unitId: z.string().nullable(),
   // Optional for compatibility with older function deployments.
   unitIds: z.array(z.string()).optional().default([]),

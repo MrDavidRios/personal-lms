@@ -23,6 +23,7 @@ const first: AssignmentDto = {
   remindAtStart: false,
   remindBefore: [],
   hidden: false,
+  position: 0,
   unitId: "t1",
   unitIds: [],
   lectureIds: [],
@@ -34,6 +35,7 @@ const second: AssignmentDto = {
   ...first,
   id: "a2",
   title: "Second",
+  position: 1,
   unitId: null,
 };
 
@@ -130,6 +132,49 @@ describe("editorReducer", () => {
     const draft = draftById(state, "e1");
     expect(draft.unitKey).toBeNull();
     expect(draft.unitIds).toEqual(["t2"]);
+  });
+
+  test("moving a draft swaps positions with its group neighbor", () => {
+    const later: AssignmentDto = { ...first, id: "a3", title: "Later", position: 1 };
+    let state = createEditorState({
+      ...source,
+      assignments: [first, later],
+    });
+
+    state = editorReducer(state, { type: "draft/move", key: "a3", direction: "up" });
+
+    expect(draftById(state, "a3").position).toBe(0);
+    expect(draftById(state, "a1").position).toBe(1);
+    expect(state.drafts.map((draft) => draft.id)).toEqual(["a3", "a1"]);
+    expect(planSave(state.drafts, [first, later]).update.map((draft) => draft.id)).toEqual(["a3", "a1"]);
+  });
+
+  test("duplicate positions in another group do not mark everyone edited", () => {
+    const other: AssignmentDto = { ...first, id: "a4", title: "Elsewhere", position: 1, unitId: null };
+    const later: AssignmentDto = { ...first, id: "a3", title: "Later", position: 1 };
+    let state = createEditorState({ ...source, assignments: [first, later, other] });
+
+    state = editorReducer(state, { type: "draft/move", key: "a3", direction: "up" });
+
+    expect(planSave(state.drafts, [first, later, other]).update.map((draft) => draft.id)).toEqual([
+      "a3",
+      "a1",
+    ]);
+    expect(draftById(state, "a4").position).toBe(1);
+  });
+
+  test("moving at the edge of a group is a no-op", () => {
+    const state = createEditorState({ ...source, assignments: [first] });
+    const moved = editorReducer(state, { type: "draft/move", key: "a1", direction: "up" });
+    expect(moved).toBe(state);
+  });
+
+  test("new drafts append after the current last position", () => {
+    const state = editorReducer(
+      createEditorState({ ...source, assignments: [first, { ...first, id: "a3", position: 5 }] }),
+      { type: "draft/add", kind: "homework", unitKey: null },
+    );
+    expect(state.drafts.at(-1)?.position).toBe(6);
   });
 
   test("reordering units renumbers their positions", () => {

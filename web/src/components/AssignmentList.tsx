@@ -124,6 +124,7 @@ type Props = {
   isOpen: (key: string) => boolean;
   onOpenChange: (key: string, open: boolean) => void;
   onChange: (key: string, draft: Draft) => void;
+  onMoveDraft: (key: string, direction: "up" | "down") => void;
   onRemove: (key: string) => void;
   onSelect: (key: string, select: boolean, range: boolean) => void;
   onAddReading: (key: string) => void;
@@ -150,6 +151,7 @@ export default function AssignmentList({
   isOpen,
   onOpenChange,
   onChange,
+  onMoveDraft,
   onRemove,
   onSelect,
   onAddReading,
@@ -326,8 +328,11 @@ export default function AssignmentList({
                     selecting={selecting}
                     selected={selectedKeys.has(row.draft.key)}
                     onSelect={onSelect}
+                    canMoveUp={!row.firstInGroup}
+                    canMoveDown={!row.lastInGroup}
                     onOpenChange={onOpenChange}
                     onChange={onChange}
+                    onMove={onMoveDraft}
                     onRemove={onRemove}
                     onAddReading={onAddReading}
                     onLinkReading={onLinkReading}

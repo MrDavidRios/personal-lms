@@ -29,6 +29,12 @@ describe("parseFields", () => {
     });
   });
 
+  test("accepts a non-negative integer position and rejects invalid ones", () => {
+    expect(parseFields({ position: 3 })).toEqual({ fields: { position: 3 } });
+    expect(parseFields({ position: -1 })).toEqual({ error: "bad position" });
+    expect(parseFields({ position: 1.5 })).toEqual({ error: "bad position" });
+  });
+
   test("rejects malformed unit and reading ids", () => {
     expect(parseFields({ unitId: "nope" })).toEqual({ error: "bad unitId" });
     expect(parseFields({ readingIds: ["nope"] })).toEqual({ error: "bad readingIds" });
