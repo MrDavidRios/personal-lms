@@ -31,7 +31,7 @@ export default function CourseTopics({ topics, onAdd, onUpdate, onRemove }: Prop
   }
 
   return (
-    <EditorSettingsCard title="Topics" description="Group readings, assignments, and projects by subject.">
+    <EditorSettingsCard title="Topics" description="Group lectures, assignments, and projects by subject.">
       <div className="flex flex-col gap-2">
         {topics.map((topic, index) => (
           <div key={topic.key} className="flex items-center gap-2">

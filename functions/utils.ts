@@ -1,8 +1,9 @@
-import { Pool, PoolClient } from "pg";
-import { Database, Tx } from "../src";
+import type { Pool, PoolClient } from "pg";
+import type { Database, Tx } from "../src";
 import { users } from "../src/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { cors } from "hono/cors";
+import { z } from "zod";
 
 export async function withTransaction<T>(pool: Pool, fn: (db: PoolClient) => Promise<T>): Promise<T> {
     const db = await pool.connect();
@@ -44,9 +45,15 @@ export function isUuid(value: string): boolean {
 // Browser clients call these functions directly. Allowed origins come from the
 // CORS_ORIGINS env var (comma-separated); the default is the local Vite dev server.
 export function corsMiddleware() {
-    const origins = (process.env.CORS_ORIGINS ?? "http://localhost:5173")
+    const origins = (process.env["CORS_ORIGINS"] ?? "http://localhost:5173")
         .split(",")
         .map((o) => o.trim())
         .filter(Boolean);
     return cors({ origin: origins });
+}
+
+// Safely narrows untrusted JSON into a string-keyed record.
+export function asRecord(value: unknown): Record<string, unknown> {
+    const parsed = z.record(z.string(), z.unknown()).safeParse(value);
+    return parsed.success ? parsed.data : {};
 }

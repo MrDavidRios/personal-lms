@@ -1,4 +1,3 @@
-import { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import {
     bigint, boolean, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
@@ -45,6 +44,8 @@ export const courses = pgTable("courses", {
     id: publicId(),
     title: text("title").notNull(),
     description: text("description"),
+    sourceUrl: text("source_url"),
+    thumbnailUrl: text("thumbnail_url"),
 });
 
 export const topics = pgTable("topics", {
@@ -89,6 +90,8 @@ export const assignments = pgTable("assignments", {
     remindAtStart: boolean("remind_at_start").notNull().default(false),
     remindBefore: text("remind_before").$type<ReminderBefore>().array()
         .notNull().default(sql`'{24h}'`),
+    // Course order for lists that have no due date (imported courses).
+    position: integer("position").notNull().default(0),
 }, (t) => [
     index("assignments_course_idx").on(t.courseInternalId),
     index("assignments_topic_idx").on(t.topicInternalId),

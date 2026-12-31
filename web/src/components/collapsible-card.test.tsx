@@ -8,10 +8,10 @@ import { newDraft } from "@/lib/drafts";
 test("a closed card renders no body", () => {
   const child = createElement("input", { id: "x" });
   const closed = renderToStaticMarkup(
-    createElement(CollapsibleCard, { title: "Closed", defaultOpen: false, children: child }),
+    <CollapsibleCard title="Closed" defaultOpen={false}>{child}</CollapsibleCard>,
   );
   const open = renderToStaticMarkup(
-    createElement(CollapsibleCard, { title: "Open", defaultOpen: true, children: child }),
+    <CollapsibleCard title="Open" defaultOpen={true}>{child}</CollapsibleCard>,
   );
 
   expect(closed).toContain("Closed");
@@ -20,10 +20,11 @@ test("a closed card renders no body", () => {
 });
 
 test("a collapsed assignment card renders no body controls", () => {
+  const reading = { ...newDraft("reading", null), key: "reading-1", id: "reading-1", title: "Processes" };
   const props = {
-    draft: { ...newDraft("homework", null), title: "Essay" },
+    draft: { ...newDraft("homework", null), title: "Essay", readingIds: [reading.key] },
     topics: [{ key: "t1", id: "topic-1", title: "Virtualization", position: 0 }],
-    readings: [{ id: "reading-1", title: "Processes" }],
+    readings: [reading],
     onOpenChange: () => {},
     onChange: () => {},
     onRemove: () => {},
@@ -186,4 +187,32 @@ test("a select checkbox appears only in bulk-selection mode", () => {
   expect(normal).not.toContain('aria-label="Select Essay"');
   expect(selecting).toContain('aria-label="Select Essay"');
   expect(selecting).toContain('aria-checked="true"');
+});
+
+test("a lecture card nests its linked reading as editable child content", () => {
+  const reading = {
+    ...newDraft("reading", null),
+    key: "r1",
+    id: "r1",
+    title: "Chapter 1",
+    link: "https://example.com/chapter-1",
+    description: "Read before class",
+  };
+  const props = {
+    draft: { ...newDraft("lecture", null), title: "Lecture 1", readingIds: [reading.key] },
+    topics: [],
+    readings: [reading],
+    open: true,
+    onOpenChange: () => {},
+    onChange: () => {},
+    onRemove: () => {},
+  };
+
+  const html = renderToStaticMarkup(createElement(AssignmentCard, props));
+
+  expect(html).toContain('value="Chapter 1"');
+  expect(html).toContain('value="https://example.com/chapter-1"');
+  expect(html).toContain('value="Read before class"');
+  expect(html).toContain('aria-label="Unlink Chapter 1 from this item"');
+  expect(html).toContain("New reading");
 });

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useSession, useUsername } from "@/session";
-import type { AssignmentDto, CourseDto, CoursePreviewDto, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, CoursePreviewDto, ProgressState, TopicDto } from "@shared/model";
 
 export type CourseState =
   | { status: "loading" }
@@ -80,7 +81,7 @@ export function useCourse(id: string) {
 
   useEffect(() => {
     let cancelled = false;
-    load().then((next) => !cancelled && setState(next));
+    void load().then((next) => !cancelled && setState(next));
     return () => {
       cancelled = true;
     };
@@ -89,5 +90,29 @@ export function useCourse(id: string) {
   // Reload in place, so the page doesn't flash back to "Loading…".
   const refresh = useCallback(() => load().then(setState), [load]);
 
-  return { state, refresh };
+  // Marking an assignment complete is optimistic; a failed request reloads the
+  // course so the checkbox never lies about what was stored.
+  const setProgress = useCallback(
+    async (assignmentId: string, state: ProgressState) => {
+      setState((prev) =>
+        prev.status === "member"
+          ? {
+              ...prev,
+              assignments: prev.assignments.map((assignment) =>
+                assignment.id === assignmentId ? { ...assignment, state } : assignment,
+              ),
+            }
+          : prev,
+      );
+      try {
+        await api.setProgress(username, assignmentId, state);
+      } catch (err) {
+        toast.error(errorMessage(err, "Could not update progress"));
+        await refresh();
+      }
+    },
+    [username, refresh],
+  );
+
+  return { state, refresh, setProgress };
 }

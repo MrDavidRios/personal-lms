@@ -6,7 +6,7 @@ import CourseView from "@/components/CourseView";
 import JoinPreview from "@/components/JoinPreview";
 import { useCourse, type CourseState } from "@/hooks/useCourse";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import type { AssignmentDto, CourseDto, Role, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, ProgressState, Role, TopicDto } from "@shared/model";
 
 function pageTitle(state: CourseState): string | null {
   switch (state.status) {
@@ -20,6 +20,8 @@ function pageTitle(state: CourseState): string | null {
       return "Course";
     case "loading":
       return null;
+    default:
+      return null;
   }
 }
 
@@ -28,11 +30,12 @@ type MemberProps = {
   assignments: AssignmentDto[];
   topics: TopicDto[];
   onSaved: () => Promise<void>;
+  onSetProgress: (assignmentId: string, state: ProgressState) => void;
 };
 
 // One person can teach a course and take it. The editor keeps unsaved drafts in
 // local state, so it only hands over to the member view while it is clean.
-function CourseMember({ course, assignments, topics, onSaved }: MemberProps) {
+function CourseMember({ course, assignments, topics, onSaved, onSetProgress }: MemberProps) {
   const [view, setView] = useState<Role>(() => (course.roles.includes("teacher") ? "teacher" : "student"));
 
   if (view === "teacher") {
@@ -53,12 +56,13 @@ function CourseMember({ course, assignments, topics, onSaved }: MemberProps) {
       assignments={assignments}
       topics={topics}
       onSwitchView={course.roles.includes("teacher") ? () => setView("teacher") : undefined}
+      onSetProgress={onSetProgress}
     />
   );
 }
 
 export default function CoursePage({ id }: { id: string }) {
-  const { state, refresh } = useCourse(id);
+  const { state, refresh, setProgress } = useCourse(id);
   useDocumentTitle(pageTitle(state));
 
   switch (state.status) {
@@ -83,7 +87,7 @@ export default function CoursePage({ id }: { id: string }) {
     case "preview":
       return (
         <Page>
-          <JoinPreview preview={state.preview} onJoined={refresh} />
+          <JoinPreview preview={state.preview} onJoined={() => { void refresh(); }} />
         </Page>
       );
     case "member":
@@ -100,6 +104,9 @@ export default function CoursePage({ id }: { id: string }) {
               assignments={state.assignments}
               topics={state.topics}
               onSaved={refresh}
+              onSetProgress={(assignmentId, state) => {
+                void setProgress(assignmentId, state);
+              }}
             />
           </div>
         </div>
