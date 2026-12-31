@@ -1,4 +1,4 @@
-import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
@@ -65,6 +65,8 @@ type GroupHeaderProps = {
   selecting: boolean;
   selectedKeys: ReadonlySet<string>;
   isOpen: (key: string) => boolean;
+  onAdd: () => void;
+  addLabel: string;
   onSelectGroup: (keys: string[]) => void;
   onToggleGroup: (keys: string[], select: boolean) => void;
   onSetAllOpen: (keys: string[], open: boolean) => void;
@@ -76,6 +78,8 @@ function GroupHeader({
   selecting,
   selectedKeys,
   isOpen,
+  onAdd,
+  addLabel,
   onSelectGroup,
   onToggleGroup,
   onSetAllOpen,
@@ -88,6 +92,16 @@ function GroupHeader({
     <div className="-mx-4 flex min-h-9 items-center justify-between gap-2 bg-background px-4 pt-1 pb-1 sm:-mx-6 sm:px-6 lg:-mx-6 lg:px-6">
       {title && <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>}
       <div className="ml-auto flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground active:translate-y-0! active:bg-border"
+          onClick={onAdd}
+          aria-label={addLabel}
+          title={addLabel}
+        >
+          <Plus aria-hidden="true" />
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -133,6 +147,9 @@ type Props = {
   onSelectGroup: (keys: string[]) => void;
   onToggleGroup: (keys: string[], select: boolean) => void;
   onSetAllOpen: (keys: string[], open: boolean) => void;
+  /** Adds a card of the active tab's kind to the given unit, or uncategorized when null. */
+  onAddDraft: (unitKey: string | null) => void;
+  addLabel: string;
   getScrollElement: () => HTMLElement | null;
 };
 
@@ -160,8 +177,16 @@ export default function AssignmentList({
   onSelectGroup,
   onToggleGroup,
   onSetAllOpen,
+  onAddDraft,
+  addLabel,
   getScrollElement,
 }: Props) {
+  const addToGroup = useCallback(
+    (groupKey: string) => {
+      onAddDraft(groupKey === "uncategorized" ? null : groupKey);
+    },
+    [onAddDraft],
+  );
   const rows = useMemo(() => buildRows(drafts, unitDrafts), [drafts, unitDrafts]);
   const listRef = useRef<HTMLDivElement | null>(null);
   const scrollMargin = useScrollMargin(getScrollElement, listRef);
@@ -275,6 +300,8 @@ export default function AssignmentList({
               selecting={selecting}
               selectedKeys={selectedKeys}
               isOpen={isOpen}
+              onAdd={() => addToGroup(pinnedRow.groupKey)}
+              addLabel={addLabel}
               onSelectGroup={onSelectGroup}
               onToggleGroup={onToggleGroup}
               onSetAllOpen={onSetAllOpen}
@@ -310,6 +337,8 @@ export default function AssignmentList({
                     selecting={selecting}
                     selectedKeys={selectedKeys}
                     isOpen={isOpen}
+                    onAdd={() => addToGroup(row.groupKey)}
+                    addLabel={addLabel}
                     onSelectGroup={onSelectGroup}
                     onToggleGroup={onToggleGroup}
                     onSetAllOpen={onSetAllOpen}
@@ -327,9 +356,9 @@ export default function AssignmentList({
                     status={statusByKey.get(row.draft.key)}
                     selecting={selecting}
                     selected={selectedKeys.has(row.draft.key)}
-                    onSelect={onSelect}
                     canMoveUp={!row.firstInGroup}
                     canMoveDown={!row.lastInGroup}
+                    onSelect={onSelect}
                     onOpenChange={onOpenChange}
                     onChange={onChange}
                     onMove={onMoveDraft}

@@ -18,7 +18,7 @@ import CourseSharing from "@/components/CourseSharing";
 import CourseUnits from "@/components/CourseUnits";
 import DeleteCourse from "@/components/DeleteCourse";
 import { EditorSettingsCard } from "@/components/EditorSettingsCard";
-import { ReadingEditor } from "@/components/ReadingEditor";
+import { ToFixPopover } from "@/components/ToFixPopover";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
@@ -111,6 +111,7 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
       .flatMap((draft) => draft.readingIds),
   );
   const unlinkedReadings = readings.filter((reading) => !linkedReadingKeys.has(reading.key));
+  const linkableParents = editor.drafts.filter((draft) => draft.kind !== "reading");
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const isOpen = useCallback((key: string) => !collapsed.has(key), [collapsed]);
@@ -228,22 +229,31 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
           >
             Edit “{editor.title.trim() || "Untitled course"}”
           </h1>
-          {onSwitchView && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="ml-auto shrink-0"
-              onClick={onSwitchView}
-              disabled={editor.dirty || editor.saving}
-              title={
-                editor.dirty
-                  ? "Save or discard your changes to see the student view"
-                  : "See the course the way a student does"
-              }
-            >
-              <Eye aria-hidden="true" /> Student view
-            </Button>
-          )}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <ToFixPopover
+              readings={unlinkedReadings}
+              parents={linkableParents}
+              onLink={editor.linkReading}
+              onRemove={editor.removeDraft}
+              disabled={editor.saving}
+            />
+            {onSwitchView && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={onSwitchView}
+                disabled={editor.dirty || editor.saving}
+                title={
+                  editor.dirty
+                    ? "Save or discard your changes to see the student view"
+                    : "See the course the way a student does"
+                }
+              >
+                <Eye aria-hidden="true" /> Student view
+              </Button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -409,16 +419,10 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
                             onSelectGroup={selectGroup}
                             onToggleGroup={toggleGroup}
                             onSetAllOpen={setAllOpen}
+                            onAddDraft={(unitKey) => editor.addDraft(tab.kind, unitKey)}
+                            addLabel={tab.addLabel}
                             getScrollElement={getScrollElement}
                           />
-                          <Button
-                            variant="outline"
-                            onClick={() => editor.addDraft(tab.kind)}
-                            aria-label={tab.addLabel}
-                            className="h-10 w-full text-muted-foreground hover:text-foreground"
-                          >
-                            <Plus /> {tab.addLabel}
-                          </Button>
                         </>
                       )}
                     </Tabs.Content>
@@ -426,37 +430,6 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
                 })}
               </Tabs.Root>
 
-              {unlinkedReadings.length > 0 && (
-                <section aria-labelledby="unlinked-readings-heading" className="flex flex-col gap-2">
-                  <div>
-                    <h3 id="unlinked-readings-heading" className="text-sm font-medium text-muted-foreground">
-                      Unlinked readings
-                    </h3>
-                    <p className="text-xs text-muted-foreground">
-                      Not attached to a lecture or assignment yet. Link them from a parent item, or remove them.
-                    </p>
-                  </div>
-                  {unlinkedReadings.map((reading) => (
-                    <ReadingEditor
-                      key={reading.key}
-                      reading={reading}
-                      onChange={editor.updateDraft}
-                      action={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => editor.removeDraft(reading.key)}
-                          aria-label={`Remove ${reading.title.trim() || "untitled reading"}`}
-                          title="Remove reading"
-                        >
-                          <Trash2 aria-hidden="true" />
-                        </Button>
-                      }
-                    />
-                  ))}
-                </section>
-              )}
               </div>
             </section>
             </div>
