@@ -3,6 +3,7 @@ import { memo } from "react";
 import { format } from "date-fns";
 import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/Button";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { Badge } from "@/components/ui/Badge";
 import { CollapsibleCard } from "@/components/CollapsibleCard";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -219,13 +220,12 @@ function AssignmentCard({
         status || (draft.hidden && draft.kind !== "reading") ? (
           <>
             {draft.hidden && draft.kind !== "reading" && (
-              <span
-                title="Hidden from students"
-                aria-label="Hidden from students"
-                className="inline-flex text-muted-foreground"
-              >
-                <EyeOff aria-hidden="true" className="size-3.5" />
-              </span>
+              <Tooltip content="Hidden from students">
+                <span className="inline-flex text-muted-foreground">
+                  <EyeOff aria-hidden="true" className="size-3.5" />
+                  <span className="sr-only">Hidden from students</span>
+                </span>
+              </Tooltip>
             )}
             {status && (
               <Badge variant={status === "new" ? "default" : "outline"} title={STATUS_HINTS[status]}>
