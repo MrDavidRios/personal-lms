@@ -4,22 +4,22 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  title?: ReactNode;
+  title?: ReactNode | undefined;
   // Editable title rendered in the header instead of plain text. Interactive
   // content cannot live inside the header button, so supplying this swaps the
   // whole row for a div with the chevron as its own toggle button.
-  titleField?: ReactNode;
-  toggleLabel?: string;
-  meta?: ReactNode;
-  description?: ReactNode;
-  action?: ReactNode;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  titleField?: ReactNode | undefined;
+  toggleLabel?: string | undefined;
+  meta?: ReactNode | undefined;
+  description?: ReactNode | undefined;
+  action?: ReactNode | undefined;
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
   defaultOpen?: boolean | (() => boolean);
   /** When false the card is a static panel: no toggle, no chevron, body always shown. */
   collapsible?: boolean;
   children: ReactNode;
-  contentClassName?: string;
+  contentClassName?: string | undefined;
 };
 
 const chevron = (open: boolean) => (

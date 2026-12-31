@@ -2,35 +2,40 @@ import { Hono } from "hono";
 import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import type { APNsEnvironment } from "../../src/db/schema";
+import { asRecord } from "../utils";
+import { z } from "zod";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+const pool = new Pool({ connectionString: process.env["DATABASE_URL"], max: 5 });
 attachDatabasePool(pool);
 
-type RegisterDeviceBody = {
-    username?: unknown;
-    token?: unknown;
-    environment?: unknown;
-};
+const RegisterDeviceBodySchema = z.object({
+    username: z.unknown(),
+    token: z.string().regex(/^[0-9a-f]{64}$/i),
+    environment: z.enum(["sandbox", "production"]),
+});
 
 const app = new Hono();
 
 // POST /device-tokens
 app.post("/device-tokens", async (c) => {
-    const body: RegisterDeviceBody | null = await c.req.json().catch(() => null);
-    if (!body) {
+    const raw: unknown = await c.req.json().catch(() => null);
+    if (raw === null || typeof raw !== "object") {
         return c.json({ error: "invalid json" }, 400);
     }
+    const body = asRecord(raw);
 
-    const { username, token, environment } = body;
-
-    if (typeof token !== "string" || !/^[0-9a-f]{64}$/i.test(token)) {
+    const parsedToken = RegisterDeviceBodySchema.shape.token.safeParse(body["token"]);
+    if (!parsedToken.success) {
         return c.json({ error: "bad token" }, 400);
     }
-    if (!isApnsEnvironment(environment)) {
+    const parsedEnvironment = RegisterDeviceBodySchema.shape.environment.safeParse(body["environment"]);
+    if (!parsedEnvironment.success) {
         return c.json({ error: "bad environment" }, 400);
     }
+    const token = parsedToken.data;
+    const environment: APNsEnvironment = parsedEnvironment.data;
 
-    const userInternalId = await resolveUser(username);
+    const userInternalId = await resolveUser(body["username"]);
     if (!userInternalId) {
         return c.json({ error: "unknown user" }, 404);
     }
@@ -66,10 +71,6 @@ async function resolveUser(username: unknown): Promise<string | null> {
         [username.trim()],
     );
     return rows[0]?.internal_id ?? null;
-}
-
-function isApnsEnvironment(value: unknown): value is APNsEnvironment {
-    return value === "sandbox" || value === "production";
 }
 
 export default app;

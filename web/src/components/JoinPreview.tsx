@@ -7,7 +7,7 @@ import { errorMessage } from "@/lib/errors";
 import type { CoursePreviewDto } from "@shared/model";
 import { useUsername } from "@/session";
 
-export default function JoinPreview({ preview, onJoined }: { preview: CoursePreviewDto; onJoined: () => void }) {
+export default function JoinPreview({ preview, onJoined }: { preview: CoursePreviewDto; onJoined: () => void | Promise<void> }) {
   const username = useUsername();
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +18,7 @@ export default function JoinPreview({ preview, onJoined }: { preview: CoursePrev
       if (joined) toast.success("You joined as a student");
       else if (roles.includes("student")) toast.success("You're already a student here");
       else toast.success("You already teach this course");
-      onJoined();
+      await onJoined();
     } catch (err) {
       toast.error(errorMessage(err, "Could not join"));
       setBusy(false);
@@ -34,7 +34,7 @@ export default function JoinPreview({ preview, onJoined }: { preview: CoursePrev
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Button onClick={join} disabled={busy}>
+        <Button onClick={() => { void join(); }} disabled={busy}>
           Join course
         </Button>
       </CardContent>

@@ -25,8 +25,10 @@ export function applySelection(
   const start = Math.min(from, to);
   const end = Math.max(from, to);
   for (let index = start; index <= end; index += 1) {
-    if (select) next.add(order[index]);
-    else next.delete(order[index]);
+    const item = order[index];
+    if (item === undefined) continue;
+    if (select) next.add(item);
+    else next.delete(item);
   }
   return next;
 }
