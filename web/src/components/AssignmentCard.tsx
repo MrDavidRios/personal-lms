@@ -63,6 +63,14 @@ const UNTITLED: Record<Draft["kind"], string> = {
   exam: "Untitled exam",
 };
 
+const REMOVE_LABELS: Record<Draft["kind"], string> = {
+  lecture: "Remove lecture",
+  reading: "Remove reading",
+  homework: "Remove assignment",
+  project: "Remove project",
+  exam: "Remove exam",
+};
+
 // Compact due line for the collapsed header, e.g. "Due 11/29/26 at 11:00 AM".
 function dueLabel(value: string | null): string | null {
   if (!value) return null;
@@ -258,7 +266,7 @@ function AssignmentCard({
                   onSelect={() => onRemove(draft.key)}
                   className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap text-destructive outline-none select-none focus:bg-destructive/10"
                 >
-                  <Trash2 aria-hidden="true" className="size-4" /> Remove assignment
+                  <Trash2 aria-hidden="true" className="size-4" /> {REMOVE_LABELS[draft.kind]}
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
