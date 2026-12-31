@@ -1,8 +1,15 @@
 export const ROLES = ["teacher", "student"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const ASSIGNMENT_KINDS = ["reading", "homework", "project"] as const;
+export const ASSIGNMENT_KINDS = ["lecture", "reading", "homework", "project"] as const;
 export type AssignmentKind = (typeof ASSIGNMENT_KINDS)[number];
+// Kinds that can own readings. Readings themselves are informational children
+// and never stand on their own or act as parents.
+export const PARENT_KINDS = ["lecture", "homework", "project"] as const;
+export type ParentKind = (typeof PARENT_KINDS)[number];
+
+export const PROGRESS_STATES = ["incomplete", "complete"] as const;
+export type ProgressState = (typeof PROGRESS_STATES)[number];
 
 export const REMINDER_BEFORE_VALUES = ["1w", "3d", "24h", "1h"] as const;
 export type ReminderBefore = (typeof REMINDER_BEFORE_VALUES)[number];
@@ -13,6 +20,11 @@ export type CourseDetailsDto = {
   id: string;
   title: string;
   description: string | null;
+  // Where the course came from, e.g. an MIT OpenCourseWare URL. Null for
+  // courses created by hand.
+  sourceUrl: string | null;
+  // Absolute URL of the image shown on the course tile. Null when unset.
+  thumbnailUrl: string | null;
 };
 
 export type CourseDto = CourseDetailsDto & {
@@ -45,6 +57,46 @@ export type AssignmentDto = {
   remindBefore: ReminderBefore[];
   topicId: string | null;
   readingIds: string[];
+  // The requesting user's progress. Null when they have never set it.
+  state: ProgressState | null;
 };
 
-export type AssignmentFields = Omit<AssignmentDto, "id">;
+export type AssignmentFields = Omit<AssignmentDto, "id" | "state">;
+
+export type AssignmentProgressDto = {
+  id: string;
+  state: ProgressState;
+};
+
+// What the browser sends after reading an MIT OpenCourseWare course ZIP.
+// Topics and assignments are already ordered; the importer derives positions.
+export type OcwImportTopic = {
+  title: string;
+};
+
+export type OcwImportReading = {
+  title: string;
+  description: string | null;
+  link: string | null;
+};
+
+export type OcwImportAssignment = {
+  title: string;
+  kind: ParentKind;
+  description: string | null;
+  link: string | null;
+  // Index into the manifest's topics, or null for uncategorized.
+  topicIndex: number | null;
+  // Indexes into the manifest's readings: children nested under this item.
+  readingIndexes: number[];
+};
+
+export type OcwImportManifest = {
+  title: string;
+  description: string | null;
+  sourceUrl: string | null;
+  thumbnailUrl: string | null;
+  topics: OcwImportTopic[];
+  readings: OcwImportReading[];
+  assignments: OcwImportAssignment[];
+};

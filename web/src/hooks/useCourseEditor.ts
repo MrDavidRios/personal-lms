@@ -32,13 +32,17 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
   const username = useUsername();
   const [title, setTitle] = useState(course.title);
   const [description, setDescription] = useState(course.description ?? "");
+  const [thumbnailUrl, setThumbnailUrl] = useState(course.thumbnailUrl ?? "");
   const [drafts, setDrafts] = useState<Draft[]>(() => assignments.map(toDraft));
   const [topicDrafts, setTopicDrafts] = useState<TopicDraft[]>(() => topics.map(toTopicDraft));
   const [saving, setSaving] = useState(false);
   // Only the latest bulk edit is undoable: starting another commits the first.
   const undoToast = useRef<string | number | null>(null);
 
-  const detailsChanged = title.trim() !== course.title || (description.trim() || null) !== course.description;
+  const detailsChanged =
+    title.trim() !== course.title ||
+    (description.trim() || null) !== course.description ||
+    (thumbnailUrl.trim() || null) !== course.thumbnailUrl;
   const plan = useMemo(() => planSave(drafts, assignments), [drafts, assignments]);
   // Which drafts still differ from the saved course, so cards can say so.
   const draftStatusByKey = useMemo(() => {
@@ -61,6 +65,42 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
 
   const addDraft = useCallback((kind: AssignmentKind = "homework", topicKey: string | null = null) => {
     setDrafts((current) => [...current, newDraft(kind, topicKey)]);
+  }, []);
+
+  // Readings are created inline from the lecture/assignment that owns them and
+  // linked immediately; existing readings can be shared between any parents.
+  const addReadingTo = useCallback((parentKey: string) => {
+    setDrafts((current) => {
+      const reading = newDraft("reading");
+      return [
+        ...current.map((draft) =>
+          draft.key === parentKey
+            ? { ...draft, readingIds: [...new Set([...draft.readingIds, reading.key])] }
+            : draft,
+        ),
+        reading,
+      ];
+    });
+  }, []);
+
+  const linkReading = useCallback((parentKey: string, readingKey: string) => {
+    setDrafts((current) =>
+      current.map((draft) =>
+        draft.key === parentKey && !draft.readingIds.includes(readingKey)
+          ? { ...draft, readingIds: [...draft.readingIds, readingKey] }
+          : draft,
+      ),
+    );
+  }, []);
+
+  const unlinkReading = useCallback((parentKey: string, readingKey: string) => {
+    setDrafts((current) =>
+      current.map((draft) =>
+        draft.key === parentKey
+          ? { ...draft, readingIds: draft.readingIds.filter((ref) => ref !== readingKey) }
+          : draft,
+      ),
+    );
   }, []);
 
   const addTopic = useCallback(() => {
@@ -152,6 +192,7 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     clearUndo();
     setTitle(course.title);
     setDescription(course.description ?? "");
+    setThumbnailUrl(course.thumbnailUrl ?? "");
     setDrafts(assignments.map(toDraft));
     setTopicDrafts(topics.map(toTopicDraft));
   }, [clearUndo, course, assignments, topics]);
@@ -170,7 +211,11 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
       toast.error("Topic names must be unique in this course");
       return;
     }
-    if (drafts.some((draft) => !draft.title.trim())) {
+    if (drafts.some((draft) => draft.kind === "reading" && !draft.title.trim())) {
+      toast.error("Every reading needs a title");
+      return;
+    }
+    if (drafts.some((draft) => draft.kind !== "reading" && !draft.title.trim())) {
       toast.error("Every assignment needs a title");
       return;
     }
@@ -182,6 +227,7 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
         await api.updateCourse(username, course.id, {
           title: title.trim(),
           description: description.trim() || null,
+          thumbnailUrl: thumbnailUrl.trim() || null,
         });
       }
 
@@ -197,7 +243,8 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
         );
       }
       for (const topic of topicPlan.update) {
-        const updated = await api.updateTopic(username, course.id, topic.id!, {
+        if (topic.id === undefined) throw new Error("topic update missing id");
+        const updated = await api.updateTopic(username, course.id, topic.id, {
           title: topic.title.trim(),
           position: topic.position,
         });
@@ -205,14 +252,44 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
       }
 
       const topicIdFor = (key: string | null) => (key === null ? null : topicIds.get(key) ?? null);
-      for (const draft of plan.create) {
-        const created = await api.createAssignment(username, course.id, toFields(draft, topicIdFor(draft.topicKey)));
+
+      // A new reading may be linked by a new or edited parent in the same save.
+      // Create readings first, then resolve draft keys to the ids the server
+      // assigned before sending parent fields.
+      const readingIdByKey = new Map<string, string>();
+      for (const draft of drafts) {
+        if (draft.kind === "reading" && draft.id) readingIdByKey.set(draft.key, draft.id);
+      }
+      const readingIdFor = (ref: string) => readingIdByKey.get(ref) ?? ref;
+
+      for (const draft of plan.create.filter((item) => item.kind === "reading")) {
+        const created = await api.createAssignment(username, course.id, toFields(draft, null));
+        readingIdByKey.set(draft.key, created.id);
         setDrafts((current) =>
           current.map((item) => (item.key === draft.key ? { ...item, id: created.id } : item)),
         );
       }
-      for (const draft of plan.update) {
-        await api.updateAssignment(username, draft.id!, toFields(draft, topicIdFor(draft.topicKey)));
+      for (const draft of plan.create.filter((item) => item.kind !== "reading")) {
+        const created = await api.createAssignment(
+          username,
+          course.id,
+          toFields(draft, topicIdFor(draft.topicKey), readingIdFor),
+        );
+        setDrafts((current) =>
+          current.map((item) => (item.key === draft.key ? { ...item, id: created.id } : item)),
+        );
+      }
+      for (const draft of plan.update.filter((item) => item.kind === "reading")) {
+        if (draft.id === undefined) throw new Error("reading update missing id");
+        await api.updateAssignment(username, draft.id, toFields(draft, null));
+      }
+      for (const draft of plan.update.filter((item) => item.kind !== "reading")) {
+        if (draft.id === undefined) throw new Error("assignment update missing id");
+        await api.updateAssignment(
+          username,
+          draft.id,
+          toFields(draft, topicIdFor(draft.topicKey), readingIdFor),
+        );
       }
       for (const assignment of plan.remove) await api.deleteAssignment(username, assignment.id);
       for (const topic of topicPlan.remove) {
@@ -231,6 +308,7 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
   return {
     title,
     description,
+    thumbnailUrl,
     drafts,
     draftStatusByKey,
     saving,
@@ -243,7 +321,11 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     removeTopic,
     setTitle,
     setDescription,
+    setThumbnailUrl,
     addDraft,
+    addReadingTo,
+    linkReading,
+    unlinkReading,
     updateDraft,
     removeDraft,
     moveToTopic,

@@ -82,14 +82,14 @@ export function newDraft(kind: AssignmentKind = "homework", topicKey: string | n
     key: crypto.randomUUID(),
     title: "",
     kind,
-    topicKey,
+    topicKey: kind === "reading" ? null : topicKey,
     readingIds: [],
     description: "",
     link: "",
     startDate: "",
     dueDate: "",
     remindAtStart: false,
-    remindBefore: ["24h"],
+    remindBefore: kind === "reading" ? [] : ["24h"],
   };
 }
 
@@ -116,7 +116,7 @@ export function applyTopic(
 // the second one linked from drafts that referenced it.
 export function removeDrafts(drafts: Draft[], keys: ReadonlySet<string>): Draft[] {
   const removedReadingIds = new Set(
-    drafts.filter((draft) => keys.has(draft.key) && draft.id).map((draft) => draft.id!),
+    drafts.flatMap((draft) => (keys.has(draft.key) && draft.id !== undefined ? [draft.id] : [])),
   );
   return drafts
     .filter((draft) => !keys.has(draft.key))
@@ -146,14 +146,24 @@ export function toDraft(a: AssignmentDto): Draft {
 
 // What gets sent to the API. Reminders that depend on a missing date are dropped,
 // so the server never rejects a draft the form let the teacher build.
-export function toFields(d: Draft, topicId: string | null = d.topicKey): AssignmentFields {
-  const startDate = fromLocalInput(d.startDate);
-  const dueDate = fromLocalInput(d.dueDate);
+//
+// Draft reading links hold reading draft keys; saved readings use their id as
+// key, and a just-added reading is resolved to its new id on save.
+export function toFields(
+  d: Draft,
+  topicId: string | null = d.topicKey,
+  readingIdFor: (ref: string) => string = (ref) => ref,
+): AssignmentFields {
+  const isReading = d.kind === "reading";
+  const startDate = isReading ? null : fromLocalInput(d.startDate);
+  const dueDate = isReading ? null : fromLocalInput(d.dueDate);
   return {
     title: d.title.trim(),
     kind: d.kind,
-    topicId,
-    readingIds: d.kind === "reading" ? [] : [...new Set(d.readingIds)].sort(),
+    topicId: isReading ? null : topicId,
+    readingIds: isReading
+      ? []
+      : [...new Set(d.readingIds.map(readingIdFor))].sort(),
     description: d.description.trim() || null,
     link: d.link.trim() || null,
     startDate,
