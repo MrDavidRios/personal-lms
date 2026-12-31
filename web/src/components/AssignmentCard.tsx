@@ -1,4 +1,4 @@
-import { ChevronDown, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { memo } from "react";
 import { format } from "date-fns";
 import { DropdownMenu } from "radix-ui";
@@ -68,6 +68,77 @@ function dueLabel(value: string | null): string | null {
   const due = new Date(value);
   if (Number.isNaN(due.getTime())) return null;
   return `Due ${format(due, "MM/dd/yy")} at ${format(due, "h:mm a")}`;
+}
+
+
+function MultiSelectDropdown({
+  label,
+  placeholder,
+  emptyText,
+  options,
+  selected,
+  onToggle,
+}: {
+  label: string;
+  placeholder: string;
+  emptyText: string;
+  options: { key: string; title: string }[];
+  selected: string[];
+  onToggle: (key: string, selected: boolean) => void;
+}) {
+  const selectedOptions = selected
+    .map((key) => options.find((option) => option.key === key))
+    .filter((option): option is { key: string; title: string } => Boolean(option));
+  const onlySelected = selectedOptions.length === 1 ? selectedOptions[0] : undefined;
+  const summary = onlySelected
+    ? onlySelected.title
+    : selectedOptions.length > 1
+      ? `${selectedOptions.length} selected`
+      : placeholder;
+
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label={label}
+          className="group/select w-full justify-between gap-2 border-input bg-transparent font-normal"
+          disabled={options.length === 0}
+        >
+          <span className="min-w-0 truncate text-left">
+            {options.length === 0 ? emptyText : summary}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/select:rotate-180"
+          />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 max-h-72 w-(--radix-dropdown-menu-trigger-width) overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          {options.map((option) => (
+            <DropdownMenu.CheckboxItem
+              key={option.key}
+              checked={selected.includes(option.key)}
+              onCheckedChange={(checked) => onToggle(option.key, checked)}
+              onSelect={(event) => event.preventDefault()}
+              className="relative flex cursor-default items-center rounded-md py-2 pr-2 pl-7 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground"
+            >
+              <DropdownMenu.ItemIndicator className="absolute left-2 inline-flex items-center">
+                <Check aria-hidden="true" className="size-4" />
+              </DropdownMenu.ItemIndicator>
+              <span className="min-w-0 truncate">{option.title}</span>
+            </DropdownMenu.CheckboxItem>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
 }
 
 function AssignmentCard({
@@ -228,58 +299,31 @@ function AssignmentCard({
 
         {draft.kind === "exam" && (
           <>
-            <fieldset className="rounded-xl border bg-muted/40 p-3">
-              <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">
-                Topics covered
-              </legend>
-              {topics.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Add topics to the course to link them.</p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {topics.map((topic) => {
-                    const id = idFor(`exam-topic-${topic.key}`);
-                    return (
-                      <div key={topic.key} className="flex items-center gap-2">
-                        <Checkbox
-                          id={id}
-                          checked={draft.topicIds.includes(topic.key)}
-                          onCheckedChange={(checked) => toggleLink("topicIds", topic.key, checked === true)}
-                        />
-                        <Label htmlFor={id} className="font-normal">
-                          {topicTitle(topic)}
-                        </Label>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-sm font-medium">Topics covered</legend>
+              <MultiSelectDropdown
+                label="Topics covered"
+                placeholder="Select topics"
+                emptyText="Add topics to the course to link them."
+                options={topics.map((topic) => ({ key: topic.key, title: topicTitle(topic) }))}
+                selected={draft.topicIds}
+                onToggle={(key, on) => toggleLink("topicIds", key, on)}
+              />
             </fieldset>
 
-            <fieldset className="rounded-xl border bg-muted/40 p-3">
-              <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">
-                Lectures covered
-              </legend>
-              {lectures.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Add lectures to the course to link them.</p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {lectures.map((lecture) => {
-                    const id = idFor(`exam-lecture-${lecture.key}`);
-                    return (
-                      <div key={lecture.key} className="flex items-center gap-2">
-                        <Checkbox
-                          id={id}
-                          checked={draft.lectureIds.includes(lecture.key)}
-                          onCheckedChange={(checked) => toggleLink("lectureIds", lecture.key, checked === true)}
-                        />
-                        <Label htmlFor={id} className="font-normal">
-                          {lecture.title.trim() || "Untitled lecture"}
-                        </Label>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-sm font-medium">Lectures covered</legend>
+              <MultiSelectDropdown
+                label="Lectures covered"
+                placeholder="Select lectures"
+                emptyText="Add lectures to the course to link them."
+                options={lectures.map((lecture) => ({
+                  key: lecture.key,
+                  title: lecture.title.trim() || "Untitled lecture",
+                }))}
+                selected={draft.lectureIds}
+                onToggle={(key, on) => toggleLink("lectureIds", key, on)}
+              />
             </fieldset>
           </>
         )}
