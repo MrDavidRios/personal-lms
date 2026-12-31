@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { planSave, toDraft } from "@/lib/drafts";
 import { createEditorState, editorReducer, type EditorSource } from "@/lib/editor-state";
-import type { AssignmentDto, CourseDto, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, UnitDto } from "@shared/model";
 
 const course: CourseDto = {
   id: "c1",
@@ -23,8 +23,8 @@ const first: AssignmentDto = {
   remindAtStart: false,
   remindBefore: [],
   hidden: false,
-  topicId: "t1",
-  topicIds: [],
+  unitId: "t1",
+  unitIds: [],
   lectureIds: [],
   readingIds: [],
   state: null,
@@ -34,15 +34,15 @@ const second: AssignmentDto = {
   ...first,
   id: "a2",
   title: "Second",
-  topicId: null,
+  unitId: null,
 };
 
-const topic: TopicDto = { id: "t1", title: "Topic", position: 0 };
+const unit: UnitDto = { id: "t1", title: "Unit", position: 0 };
 
 const source: EditorSource = {
   course,
   assignments: [first, second],
-  topics: [topic],
+  units: [unit],
 };
 
 function draftById(state: ReturnType<typeof createEditorState>, id: string) {
@@ -52,7 +52,7 @@ function draftById(state: ReturnType<typeof createEditorState>, id: string) {
 }
 
 describe("editorReducer", () => {
-  test("reset replaces details, drafts, and topics from a server refresh", () => {
+  test("reset replaces details, drafts, and units from a server refresh", () => {
     let state = createEditorState(source);
     state = editorReducer(state, { type: "details/title", value: "Local title" });
     state = editorReducer(state, {
@@ -69,14 +69,14 @@ describe("editorReducer", () => {
           { ...first, title: "Server first" },
           { ...second, title: "Server second" },
         ],
-        topics: [],
+        units: [],
       },
     });
 
     expect(state.title).toBe("Server title");
     expect(draftById(state, first.id).title).toBe("Server first");
     expect(draftById(state, second.id).title).toBe("Server second");
-    expect(state.topicDrafts).toEqual([]);
+    expect(state.unitDrafts).toEqual([]);
   });
 
   test("reset keeps the saving flag while a save refreshes", () => {
@@ -86,11 +86,11 @@ describe("editorReducer", () => {
     expect(state.saving).toBe(true);
   });
 
-  test("removing a topic clears it from every draft in one action", () => {
-    const state = editorReducer(createEditorState(source), { type: "topic/remove", key: topic.id });
+  test("removing a unit clears it from every draft in one action", () => {
+    const state = editorReducer(createEditorState(source), { type: "unit/remove", key: unit.id });
 
-    expect(state.topicDrafts).toEqual([]);
-    expect(draftById(state, first.id).topicKey).toBeNull();
+    expect(state.unitDrafts).toEqual([]);
+    expect(draftById(state, first.id).unitKey).toBeNull();
   });
 
   test("bulk visibility edits hide and show selected non-reading drafts", () => {
@@ -112,31 +112,48 @@ describe("editorReducer", () => {
     expect(draftById(state, "a2").hidden).toBe(true);
   });
 
-  test("removing a topic also unlinks it from exams covering it", () => {
+  test("removing a unit also unlinks it from exams covering it", () => {
     const exam: AssignmentDto = {
       ...first,
       id: "e1",
       title: "Midterm",
       kind: "exam",
-      topicId: "t1",
-      topicIds: ["t1", "t2"],
+      unitId: "t1",
+      unitIds: ["t1", "t2"],
     };
     let state = createEditorState({
       ...source,
       assignments: [exam, ...source.assignments],
-      topics: [topic, { id: "t2", title: "Other", position: 1 }],
+      units: [unit, { id: "t2", title: "Other", position: 1 }],
     });
-    state = editorReducer(state, { type: "topic/remove", key: "t1" });
+    state = editorReducer(state, { type: "unit/remove", key: "t1" });
     const draft = draftById(state, "e1");
-    expect(draft.topicKey).toBeNull();
-    expect(draft.topicIds).toEqual(["t2"]);
+    expect(draft.unitKey).toBeNull();
+    expect(draft.unitIds).toEqual(["t2"]);
+  });
+
+  test("reordering units renumbers their positions", () => {
+    let state = createEditorState({
+      ...source,
+      units: [
+        { id: "t1", title: "First", position: 0 },
+        { id: "t2", title: "Second", position: 1 },
+        { id: "t3", title: "Third", position: 2 },
+      ],
+    });
+    state = editorReducer(state, { type: "unit/move", key: "t3", toIndex: 0 });
+    expect(state.unitDrafts.map((item) => [item.key, item.position])).toEqual([
+      ["t3", 0],
+      ["t1", 1],
+      ["t2", 2],
+    ]);
   });
 
   test("marking a draft saved gives update plans a concrete id", () => {
     let state = editorReducer(createEditorState({ ...source, assignments: [] }), {
       type: "draft/add",
       kind: "homework",
-      topicKey: null,
+      unitKey: null,
     });
     const added = state.drafts[0];
     if (!added) throw new Error("draft not added");
@@ -149,7 +166,7 @@ describe("editorReducer", () => {
 
     const saved = draftById(state, "server-id");
     expect(saved.id).toBe("server-id");
-    expect(planSave(state.drafts, [{ ...first, id: "server-id", title: "New", topicId: null }]).update).toEqual([]);
+    expect(planSave(state.drafts, [{ ...first, id: "server-id", title: "New", unitId: null }]).update).toEqual([]);
   });
 
 });

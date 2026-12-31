@@ -6,7 +6,7 @@ export type ParsedManifest = {
     description: string | null;
     sourceUrl: string | null;
     thumbnailUrl: string | null;
-    topics: { title: string }[];
+    units: { title: string }[];
     readings: {
         title: string;
         description: string | null;
@@ -17,7 +17,7 @@ export type ParsedManifest = {
         kind: "lecture" | "homework" | "project" | "exam";
         description: string | null;
         resources: { label: string; url: string }[];
-        topicIndex: number | null;
+        unitIndex: number | null;
         readingIndexes: number[];
     }[];
 };
@@ -25,7 +25,7 @@ export type ParsedManifest = {
 const MAX_TITLE = 300;
 const MAX_DESCRIPTION = 10_000;
 const MAX_LINK = 2_000;
-const MAX_TOPICS = 100;
+const MAX_UNITS = 100;
 const MAX_ASSIGNMENTS = 2_000;
 const MAX_READINGS = 2_000;
 const MAX_RESOURCES = 20;
@@ -59,7 +59,7 @@ const rawManifestSchema = z.object({
     description: nullableTextSchema(MAX_DESCRIPTION),
     sourceUrl: nullableHttpUrlSchema(MAX_LINK),
     thumbnailUrl: nullableHttpUrlSchema(MAX_LINK),
-    topics: z.array(z.object({ title: titleSchema })).max(MAX_TOPICS),
+    units: z.array(z.object({ title: titleSchema })).max(MAX_UNITS),
     readings: z.array(z.object({
         title: titleSchema,
         description: nullableTextSchema(MAX_DESCRIPTION),
@@ -70,7 +70,7 @@ const rawManifestSchema = z.object({
         kind: assignmentKindSchema.exclude(["reading"]),
         description: nullableTextSchema(MAX_DESCRIPTION),
         resources: z.array(resourceSchema).max(MAX_RESOURCES).optional().default([]),
-        topicIndex: z.number().int().min(0).nullable().optional().transform((value) => value ?? null),
+        unitIndex: z.number().int().min(0).nullable().optional().transform((value) => value ?? null),
         readingIndexes: z.array(z.number().int().min(0)).max(MAX_READINGS).optional().default([]),
     })).max(MAX_ASSIGNMENTS),
 });
@@ -84,9 +84,9 @@ function errorMessage(issues: z.core.$ZodIssue[]): string {
     if (root === "description") return "bad description";
     if (root === "sourceUrl") return "bad sourceUrl";
     if (root === "thumbnailUrl") return "bad thumbnailUrl";
-    if (root === "topics") {
-        if (typeof index !== "number") return "bad topics";
-        return "bad topic title";
+    if (root === "units") {
+        if (typeof index !== "number") return "bad units";
+        return "bad unit title";
     }
     if (root === "readings") {
         if (typeof index !== "number") return "bad readings";
@@ -101,7 +101,7 @@ function errorMessage(issues: z.core.$ZodIssue[]): string {
         if (field === "kind") return "bad kind";
         if (field === "description") return "bad assignment description";
         if (field === "resources") return "bad resources";
-        if (field === "topicIndex") return "bad topicIndex";
+        if (field === "unitIndex") return "bad unitIndex";
         if (field === "readingIndexes") return "bad readingIndexes";
         return "bad assignments";
     }
@@ -117,9 +117,9 @@ export function parseImportManifest(value: unknown): ParsedManifest | { error: s
     const manifest = parsed.data;
 
     const seenTitles = new Set<string>();
-    for (const topic of manifest.topics) {
-        const key = topic.title.toLowerCase();
-        if (seenTitles.has(key)) return { error: "duplicate topic title" };
+    for (const unit of manifest.units) {
+        const key = unit.title.toLowerCase();
+        if (seenTitles.has(key)) return { error: "duplicate unit title" };
         seenTitles.add(key);
     }
 
@@ -131,9 +131,9 @@ export function parseImportManifest(value: unknown): ParsedManifest | { error: s
 
     const assignments: ParsedManifest["assignments"] = [];
     for (const assignment of manifest.assignments) {
-        const { topicIndex } = assignment;
-        if (topicIndex !== null && topicIndex >= manifest.topics.length) {
-            return { error: "bad topicIndex" };
+        const { unitIndex } = assignment;
+        if (unitIndex !== null && unitIndex >= manifest.units.length) {
+            return { error: "bad unitIndex" };
         }
 
         const readingIndexes: number[] = [];
@@ -150,7 +150,7 @@ export function parseImportManifest(value: unknown): ParsedManifest | { error: s
             kind: assignment.kind,
             description: assignment.description,
             resources: assignment.resources,
-            topicIndex,
+            unitIndex,
             readingIndexes,
         });
     }
@@ -160,7 +160,7 @@ export function parseImportManifest(value: unknown): ParsedManifest | { error: s
         description: manifest.description,
         sourceUrl: manifest.sourceUrl,
         thumbnailUrl: manifest.thumbnailUrl,
-        topics: manifest.topics,
+        units: manifest.units,
         readings,
         assignments,
     };

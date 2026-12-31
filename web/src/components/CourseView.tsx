@@ -6,15 +6,16 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { formatDateTime } from "@/lib/format";
+import { unitLabel } from "@/lib/units";
 import { cn } from "@/lib/utils";
-import type { AssignmentDto, CourseDto, ProgressState, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, ProgressState, UnitDto } from "@shared/model";
 
 type ProgressHandler = (assignmentId: string, state: ProgressState) => void;
 
 type Props = {
   course: CourseDto;
   assignments: AssignmentDto[];
-  topics: TopicDto[];
+  units: UnitDto[];
   /** Offered only to a person who also teaches this course. */
   onSwitchView?: (() => void) | undefined;
   onSetProgress?: ProgressHandler | undefined;
@@ -22,7 +23,7 @@ type Props = {
 
 type Section = {
   id: string;
-  /** Null when there is nowhere to put a heading (no topics and only uncategorized items). */
+  /** Null when there is nowhere to put a heading (no units and only uncategorized items). */
   title: string | null;
   assignments: AssignmentDto[];
 };
@@ -61,13 +62,13 @@ function ProgressBar({
 function AssignmentRow({
   assignment,
   readings,
-  linkedTopics,
+  linkedUnits,
   linkedLectures,
   onSetProgress,
 }: {
   assignment: AssignmentDto;
   readings: AssignmentDto[];
-  linkedTopics: TopicDto[];
+  linkedUnits: string[];
   linkedLectures: AssignmentDto[];
   onSetProgress?: ProgressHandler | undefined;
 }) {
@@ -140,11 +141,11 @@ function AssignmentRow({
                 ))}
               </div>
             )}
-            {(linkedTopics.length > 0 || linkedLectures.length > 0) && (
+            {(linkedUnits.length > 0 || linkedLectures.length > 0) && (
               <div className="mt-0.5 flex flex-col gap-1 text-xs text-muted-foreground">
-                {linkedTopics.length > 0 && (
+                {linkedUnits.length > 0 && (
                   <p>
-                    Covers topics: {linkedTopics.map((topic) => topic.title).join(", ")}
+                    Covers units: {linkedUnits.join(", ")}
                   </p>
                 )}
                 {linkedLectures.length > 0 && (
@@ -181,7 +182,7 @@ function SectionBlock({
   open,
   onToggle,
   readingsById,
-  topicsById,
+  unitLabelsById,
   assignmentsById,
   onSetProgress,
 }: {
@@ -189,7 +190,7 @@ function SectionBlock({
   open: boolean;
   onToggle: () => void;
   readingsById: Map<string, AssignmentDto>;
-  topicsById: Map<string, TopicDto>;
+  unitLabelsById: Map<string, string>;
   assignmentsById: Map<string, AssignmentDto>;
   onSetProgress?: ProgressHandler | undefined;
 }) {
@@ -207,9 +208,9 @@ function SectionBlock({
             readings={assignment.readingIds
               .map((id) => readingsById.get(id))
               .filter((reading): reading is AssignmentDto => Boolean(reading))}
-            linkedTopics={assignment.topicIds
-              .map((id) => topicsById.get(id))
-              .filter((topic): topic is TopicDto => Boolean(topic))}
+            linkedUnits={assignment.unitIds
+              .map((id) => unitLabelsById.get(id))
+              .filter((label): label is string => Boolean(label))}
             linkedLectures={assignment.lectureIds
               .map((id) => assignmentsById.get(id))
               .filter((lecture): lecture is AssignmentDto => Boolean(lecture))}
@@ -220,7 +221,7 @@ function SectionBlock({
     </ul>
   );
 
-  // Without topics there is no heading to collapse, so show the items directly.
+  // Without units there is no heading to collapse, so show the items directly.
   if (section.title === null) return list;
 
   return (
@@ -267,7 +268,7 @@ function SectionBlock({
 const doneCount = (items: AssignmentDto[]) => items.filter((item) => item.state === "complete").length;
 
 // Read-only view for students, with per-assignment progress tracking.
-export default function CourseView({ course, assignments, topics, onSwitchView, onSetProgress }: Props) {
+export default function CourseView({ course, assignments, units, onSwitchView, onSetProgress }: Props) {
   // Hidden assignments stay in the teacher editor; the student view drops them.
   const visibleAssignments = assignments.filter((assignment) => !assignment.hidden);
   // Readings are informational children: they render inside their parents and
@@ -280,31 +281,33 @@ export default function CourseView({ course, assignments, topics, onSwitchView, 
       .filter((assignment) => assignment.kind === "reading")
       .map((assignment) => [assignment.id, assignment]),
   );
-  const topicIds = new Set(topics.map((topic) => topic.id));
-  const topicsById = new Map(topics.map((topic) => [topic.id, topic]));
+  const unitIds = new Set(units.map((unit) => unit.id));
+  const unitLabelsById = new Map(
+    units.map((unit, index) => [unit.id, unitLabel(index, unit.title)]),
+  );
   const assignmentsById = new Map(
     visibleAssignments.map((assignment) => [assignment.id, assignment]),
   );
-  const groups = topics
-    .map((topic) => ({
-      topic,
-      assignments: items.filter((assignment) => assignment.topicId === topic.id),
+  const groups = units
+    .map((unit) => ({
+      unit,
+      assignments: items.filter((assignment) => assignment.unitId === unit.id),
     }))
     .filter((group) => group.assignments.length > 0);
   const uncategorized = items.filter(
-    (assignment) => !assignment.topicId || !topicIds.has(assignment.topicId),
+    (assignment) => !assignment.unitId || !unitIds.has(assignment.unitId),
   );
   const sections: Section[] = [
-    ...groups.map(({ topic, assignments: topicAssignments }) => ({
-      id: topic.id,
-      title: topic.title,
-      assignments: topicAssignments,
+    ...groups.map(({ unit, assignments: unitAssignments }) => ({
+      id: unit.id,
+      title: unitLabelsById.get(unit.id) ?? unit.title,
+      assignments: unitAssignments,
     })),
     ...(uncategorized.length > 0
       ? [
           {
             id: UNCATEGORIZED_ID,
-            title: topics.length > 0 ? "Uncategorized" : null,
+            title: units.length > 0 ? "Uncategorized" : null,
             assignments: uncategorized,
           },
         ]
@@ -412,7 +415,7 @@ export default function CourseView({ course, assignments, topics, onSwitchView, 
             open={openOverrides[section.id] ?? section.id === currentSectionId}
             onToggle={() => toggleSection(section)}
             readingsById={readingsById}
-            topicsById={topicsById}
+            unitLabelsById={unitLabelsById}
             assignmentsById={assignmentsById}
             onSetProgress={onSetProgress}
           />

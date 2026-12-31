@@ -32,7 +32,7 @@ export type CourseDto = CourseDetailsDto & {
   roles: Role[];
 };
 
-export type TopicDto = {
+export type UnitDto = {
   id: string;
   title: string;
   position: number;
@@ -64,9 +64,9 @@ export type AssignmentDto = {
   remindBefore: ReminderBefore[];
   // Hidden from students; teachers still see and edit it.
   hidden: boolean;
-  topicId: string | null;
-  // Topics and lectures an exam covers. Empty for other kinds.
-  topicIds: string[];
+  unitId: string | null;
+  // Units and lectures an exam covers. Empty for other kinds.
+  unitIds: string[];
   lectureIds: string[];
   readingIds: string[];
   // The requesting user's progress. Null when they have never set it.
@@ -81,8 +81,8 @@ export type AssignmentProgressDto = {
 };
 
 // What the browser sends after reading an MIT OpenCourseWare course ZIP.
-// Topics and assignments are already ordered; the importer derives positions.
-export type OcwImportTopic = {
+// Units and assignments are already ordered; the importer derives positions.
+export type OcwImportUnit = {
   title: string;
 };
 
@@ -97,8 +97,8 @@ export type OcwImportAssignment = {
   kind: ParentKind;
   description: string | null;
   resources: AssignmentResource[];
-  // Index into the manifest's topics, or null for uncategorized.
-  topicIndex: number | null;
+  // Index into the manifest's units, or null for uncategorized.
+  unitIndex: number | null;
   // Indexes into the manifest's readings: children nested under this item.
   readingIndexes: number[];
 };
@@ -108,7 +108,7 @@ export type OcwImportManifest = {
   description: string | null;
   sourceUrl: string | null;
   thumbnailUrl: string | null;
-  topics: OcwImportTopic[];
+  units: OcwImportUnit[];
   readings: OcwImportReading[];
   assignments: OcwImportAssignment[];
 };

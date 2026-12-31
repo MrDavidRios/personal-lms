@@ -56,8 +56,8 @@ const remindBeforeSchema = z.unknown().transform((value, ctx) => {
 // Parses the fields present in body; absent fields are left out of the result.
 export type ParsedAssignmentFields = {
   fields: AssignmentFieldUpdates;
-  topicId?: string | null;
-  topicIds?: string[];
+  unitId?: string | null;
+  unitIds?: string[];
   lectureIds?: string[];
   readingIds?: string[];
 };
@@ -72,8 +72,8 @@ const AssignmentFieldsSchema = z.object({
   remindAtStart: z.boolean({ error: "bad remindAtStart" }).optional(),
   remindBefore: remindBeforeSchema.optional(),
   hidden: z.boolean({ error: "bad hidden" }).optional(),
-  topicId: UUID.nullable().optional(),
-  topicIds: uuidListSchema.optional(),
+  unitId: UUID.nullable().optional(),
+  unitIds: uuidListSchema.optional(),
   lectureIds: uuidListSchema.optional(),
   readingIds: uuidListSchema.optional(),
 });
@@ -88,8 +88,8 @@ const ASSIGNMENT_FIELD_KEYS = new Set<string>([
   "remindAtStart",
   "remindBefore",
   "hidden",
-  "topicId",
-  "topicIds",
+  "unitId",
+  "unitIds",
   "lectureIds",
   "readingIds",
 ]);
@@ -113,7 +113,7 @@ export function parseFields(body: unknown): ParsedAssignmentFields | { error: st
   const parsed = AssignmentFieldsSchema.safeParse(input);
   if (!parsed.success) return { error: errorMessage(parsed.error.issues) };
 
-  const { topicId, topicIds, lectureIds, readingIds, ...data } = parsed.data;
+  const { unitId, unitIds, lectureIds, readingIds, ...data } = parsed.data;
   const fields: AssignmentFieldUpdates = {};
   if (data.title !== undefined) fields.title = data.title;
   if (data.kind !== undefined) fields.kind = data.kind;
@@ -125,8 +125,8 @@ export function parseFields(body: unknown): ParsedAssignmentFields | { error: st
   if (data.remindBefore !== undefined) fields.remindBefore = data.remindBefore;
   if (data.hidden !== undefined) fields.hidden = data.hidden;
   const result: ParsedAssignmentFields = { fields };
-  if (topicId !== undefined) result.topicId = topicId;
-  if (topicIds !== undefined) result.topicIds = topicIds;
+  if (unitId !== undefined) result.unitId = unitId;
+  if (unitIds !== undefined) result.unitIds = unitIds;
   if (lectureIds !== undefined) result.lectureIds = lectureIds;
   if (readingIds !== undefined) result.readingIds = readingIds;
   return result;

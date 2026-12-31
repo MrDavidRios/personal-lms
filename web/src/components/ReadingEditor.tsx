@@ -9,7 +9,7 @@ type Props = {
   onChange: (key: string, next: Draft) => void;
 };
 
-// Compact fields for one reading. Readings have no dates, reminders, topic, or
+// Compact fields for one reading. Readings have no dates, reminders, unit, or
 // progress of their own: they are informational content under a parent.
 export function ReadingEditor({ reading, autoFocus, action, onChange }: Props) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>

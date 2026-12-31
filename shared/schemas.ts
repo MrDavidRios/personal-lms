@@ -41,7 +41,7 @@ export const coursePreviewSchema = z.object({
   teachers: z.array(z.string()),
   enrolled: z.boolean(),
 });
-export const topicSchema = z.object({
+export const unitSchema = z.object({
   id: z.string(),
   title: z.string(),
   position: z.number().int(),
@@ -64,9 +64,9 @@ export const assignmentDtoSchema = z.object({
   remindBefore: z.array(reminderBeforeSchema),
   // Optional for compatibility with older function deployments.
   hidden: z.boolean().optional().default(false),
-  topicId: z.string().nullable(),
+  unitId: z.string().nullable(),
   // Optional for compatibility with older function deployments.
-  topicIds: z.array(z.string()).optional().default([]),
+  unitIds: z.array(z.string()).optional().default([]),
   lectureIds: z.array(z.string()).optional().default([]),
   readingIds: z.array(z.string()),
   state: progressStateSchema.nullable(),

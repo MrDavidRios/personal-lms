@@ -5,7 +5,7 @@ import {
   type AssignmentKind,
   type AssignmentResource,
   type ReminderBefore,
-  type TopicDto,
+  type UnitDto,
 } from "@shared/model";
 
 const REMINDER_LABELS: Record<ReminderBefore, string> = {
@@ -22,16 +22,16 @@ export const REMINDER_OPTIONS = REMINDER_BEFORE_VALUES.map((value) => ({
 }));
 
 // Form state for one assignment. Dates are datetime-local strings ("" = none).
-// A null id means the topic has never been saved; a string id means it exists on
+// A null id means the unit has never been saved; a string id means it exists on
 // the server. Splitting the union keeps update plans free of missing-id checks.
-type TopicDraftContent = {
-  key: string; // stable React key, or the saved topic id
+type UnitDraftContent = {
+  key: string; // stable React key, or the saved unit id
   title: string;
   position: number;
 };
-export type NewTopicDraft = TopicDraftContent & { id: null };
-export type SavedTopicDraft = TopicDraftContent & { id: string };
-export type TopicDraft = NewTopicDraft | SavedTopicDraft;
+export type NewUnitDraft = UnitDraftContent & { id: null };
+export type SavedUnitDraft = UnitDraftContent & { id: string };
+export type UnitDraft = NewUnitDraft | SavedUnitDraft;
 
 // How a draft differs from the saved course: it will be created, or it changed.
 export type DraftStatus = "new" | "edited";
@@ -40,9 +40,9 @@ type DraftContent = {
   key: string; // stable React key, also for unsaved drafts
   title: string;
   kind: AssignmentKind;
-  topicKey: string | null;
-  /** Topics and lectures an exam covers, keyed like drafts. */
-  topicIds: string[];
+  unitKey: string | null;
+  /** Units and lectures an exam covers, keyed like drafts. */
+  unitIds: string[];
   lectureIds: string[];
   readingIds: string[];
   description: string;
@@ -88,14 +88,14 @@ export function snapToHalfHour(value: string): string {
   return toLocalInput(date.toISOString());
 }
 
-export function newDraft(kind: AssignmentKind = "homework", topicKey: string | null = null): NewDraft {
+export function newDraft(kind: AssignmentKind = "homework", unitKey: string | null = null): NewDraft {
   return {
     key: crypto.randomUUID(),
     id: null,
     title: "",
     kind,
-    topicKey: kind === "reading" ? null : topicKey,
-    topicIds: [],
+    unitKey: kind === "reading" ? null : unitKey,
+    unitIds: [],
     lectureIds: [],
     readingIds: [],
     description: "",
@@ -108,22 +108,22 @@ export function newDraft(kind: AssignmentKind = "homework", topicKey: string | n
   };
 }
 
-export function newTopicDraft(position: number): NewTopicDraft {
+export function newUnitDraft(position: number): NewUnitDraft {
   return { key: crypto.randomUUID(), id: null, title: "", position };
 }
 
-export function toTopicDraft(t: TopicDto): SavedTopicDraft {
+export function toUnitDraft(t: UnitDto): SavedUnitDraft {
   return { key: t.id, id: t.id, title: t.title, position: t.position };
 }
 
 // Bulk edits address drafts by key, so saved and unsaved assignments can be
-// mixed in one selection. `null` means "No topic".
-export function applyTopic(
+// mixed in one selection. `null` means "No unit".
+export function applyUnit(
   drafts: Draft[],
   keys: ReadonlySet<string>,
-  topicKey: string | null,
+  unitKey: string | null,
 ): Draft[] {
-  return drafts.map((draft) => (keys.has(draft.key) ? { ...draft, topicKey } : draft));
+  return drafts.map((draft) => (keys.has(draft.key) ? { ...draft, unitKey } : draft));
 }
 
 // Removed readings must disappear from every other draft's reading list too.
@@ -152,8 +152,8 @@ export function toDraft(a: AssignmentDto): SavedDraft {
     id: a.id,
     title: a.title,
     kind: a.kind,
-    topicKey: a.topicId,
-    topicIds: [...a.topicIds].sort(),
+    unitKey: a.unitId,
+    unitIds: [...a.unitIds].sort(),
     lectureIds: [...a.lectureIds].sort(),
     readingIds: [...a.readingIds].sort(),
     description: a.description ?? "",
@@ -173,9 +173,9 @@ export function toDraft(a: AssignmentDto): SavedDraft {
 // key, and a just-added reading is resolved to its new id on save.
 export function toFields(
   d: Draft,
-  topicId: string | null = d.topicKey,
+  unitId: string | null = d.unitKey,
   readingIdFor: (ref: string) => string = (ref) => ref,
-  topicLinkFor: (ref: string) => string = (ref) => ref,
+  unitLinkFor: (ref: string) => string = (ref) => ref,
   lectureIdFor: (ref: string) => string = (ref) => ref,
 ): AssignmentFields {
   const isReading = d.kind === "reading";
@@ -185,8 +185,8 @@ export function toFields(
   return {
     title: d.title.trim(),
     kind: d.kind,
-    topicId: isReading ? null : topicId,
-    topicIds: isExam ? [...new Set(d.topicIds.map(topicLinkFor))].sort() : [],
+    unitId: isReading ? null : unitId,
+    unitIds: isExam ? [...new Set(d.unitIds.map(unitLinkFor))].sort() : [],
     lectureIds: isExam ? [...new Set(d.lectureIds.map(lectureIdFor))].sort() : [],
     readingIds: isReading
       ? []
@@ -203,26 +203,26 @@ export function toFields(
   };
 }
 
-function topicFields(t: TopicDraft) {
+function unitFields(t: UnitDraft) {
   return { title: t.title.trim(), position: t.position };
 }
 
-export function planTopicSave(drafts: TopicDraft[], saved: TopicDto[]) {
-  const savedById = new Map(saved.map((topic) => [topic.id, topic]));
-  const keep = new Set(drafts.flatMap((topic) => (topic.id === null ? [] : [topic.id])));
-  const create: NewTopicDraft[] = [];
-  const update: SavedTopicDraft[] = [];
-  for (const topic of drafts) {
-    if (topic.id === null) {
-      create.push(topic);
+export function planUnitSave(drafts: UnitDraft[], saved: UnitDto[]) {
+  const savedById = new Map(saved.map((unit) => [unit.id, unit]));
+  const keep = new Set(drafts.flatMap((unit) => (unit.id === null ? [] : [unit.id])));
+  const create: NewUnitDraft[] = [];
+  const update: SavedUnitDraft[] = [];
+  for (const unit of drafts) {
+    if (unit.id === null) {
+      create.push(unit);
       continue;
     }
-    const original = savedById.get(topic.id);
-    if (original && JSON.stringify(topicFields(topic)) !== JSON.stringify(topicFields(toTopicDraft(original)))) {
-      update.push(topic);
+    const original = savedById.get(unit.id);
+    if (original && JSON.stringify(unitFields(unit)) !== JSON.stringify(unitFields(toUnitDraft(original)))) {
+      update.push(unit);
     }
   }
-  return { create, update, remove: saved.filter((topic) => !keep.has(topic.id)) };
+  return { create, update, remove: saved.filter((unit) => !keep.has(unit.id)) };
 }
 
 export function planSave(drafts: Draft[], saved: AssignmentDto[]) {

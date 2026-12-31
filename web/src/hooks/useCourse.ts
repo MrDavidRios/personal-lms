@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { useSession, useUsername } from "@/session";
-import type { AssignmentDto, CourseDto, CoursePreviewDto, ProgressState, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, CoursePreviewDto, ProgressState, UnitDto } from "@shared/model";
 
 export type Loadable<T> =
   | { status: "ok"; data: T }
@@ -16,7 +16,7 @@ export type CourseState =
       course: CourseDto;
       // The course can render even when one of these requests fails.
       assignments: Loadable<AssignmentDto[]>;
-      topics: Loadable<TopicDto[]>;
+      units: Loadable<UnitDto[]>;
     }
   | { status: "preview"; preview: CoursePreviewDto }
   | { status: "missing" }
@@ -64,14 +64,14 @@ export function useCourse(id: string) {
       assignments = { status: "error", message: errorMessage(err, "Could not load assignments") };
     }
 
-    let topics: Loadable<TopicDto[]>;
+    let units: Loadable<UnitDto[]>;
     try {
-      topics = { status: "ok", data: await api.listTopics(username, id) };
+      units = { status: "ok", data: await api.listUnits(username, id) };
     } catch (err) {
-      topics = { status: "error", message: errorMessage(err, "Could not load topics") };
+      units = { status: "error", message: errorMessage(err, "Could not load units") };
     }
 
-    return { status: "member", course, assignments, topics };
+    return { status: "member", course, assignments, units };
   }, [id, username, signOut]);
 
   useEffect(() => {

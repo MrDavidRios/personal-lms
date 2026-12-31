@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { Link } from "react-router";
 import AssignmentCard from "@/components/AssignmentCard";
 import CourseSharing from "@/components/CourseSharing";
-import CourseTopics from "@/components/CourseTopics";
+import CourseUnits from "@/components/CourseUnits";
 import DeleteCourse from "@/components/DeleteCourse";
 import { EditorSettingsCard } from "@/components/EditorSettingsCard";
 import { ReadingEditor } from "@/components/ReadingEditor";
@@ -26,9 +26,10 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { useCourseEditor } from "@/hooks/useCourseEditor";
+import { unitLabel } from "@/lib/units";
 import { IDLE_SELECTION, selectedKeys, selectionReducer } from "@/lib/selection";
 import type { Draft } from "@/lib/drafts";
-import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
+import type { AssignmentDto, AssignmentKind, CourseDto, UnitDto } from "@shared/model";
 import { assignmentKindSchema } from "@shared/schemas";
 
 const TABS = [
@@ -58,7 +59,7 @@ const TABS = [
     label: "Exams",
     icon: GraduationCap,
     addLabel: "Add exam",
-    empty: "Add a quiz or exam and link the topics and lectures it covers.",
+    empty: "Add a quiz or exam and link the units and lectures it covers.",
   },
 ] as const;
 
@@ -68,15 +69,15 @@ const MENU_ITEM =
 type Props = {
   course: CourseDto;
   assignments: AssignmentDto[];
-  topics: TopicDto[];
+  units: UnitDto[];
   onSaved: () => Promise<void>;
   /** Offered only to a person who also holds the student role in this course. */
   onSwitchView?: (() => void) | undefined;
 };
 
 // Teacher view. State and persistence are handled by useCourseEditor.
-export default function CourseEditor({ course, assignments, topics, onSaved, onSwitchView }: Props) {
-  const editor = useCourseEditor({ course, assignments, topics, onSaved });
+export default function CourseEditor({ course, assignments, units, onSaved, onSwitchView }: Props) {
+  const editor = useCourseEditor({ course, assignments, units, onSaved });
   const [activeKind, setActiveKind] = useState<AssignmentKind>(
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
   );
@@ -84,6 +85,13 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
 
   const readings = editor.drafts.filter((draft) => draft.kind === "reading");
   const lectures = editor.drafts.filter((draft) => draft.kind === "lecture");
+  // The link-existing menus read the latest list when they open, so they don't
+  // need to re-render every card whenever a reading draft changes.
+  const readingsRef = useRef(readings);
+  useEffect(() => {
+    readingsRef.current = readings;
+  }, [readings]);
+  const getReadings = useCallback(() => readingsRef.current, []);
   const linkedReadingKeys = new Set(
     editor.drafts
       .filter((draft) => draft.kind !== "reading")
@@ -137,16 +145,16 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
   // Shift+click can select the run between two cards.
   const orderedKeys = useMemo(() => {
     const drafts = editor.drafts.filter((draft) => draft.kind === activeKind);
-    const knownTopics = new Set(editor.topicDrafts.map((topic) => topic.key));
+    const knownUnits = new Set(editor.unitDrafts.map((unit) => unit.key));
     return [
-      ...editor.topicDrafts.flatMap((topic) =>
-        drafts.filter((draft) => draft.topicKey === topic.key).map((draft) => draft.key),
+      ...editor.unitDrafts.flatMap((unit) =>
+        drafts.filter((draft) => draft.unitKey === unit.key).map((draft) => draft.key),
       ),
       ...drafts
-        .filter((draft) => !draft.topicKey || !knownTopics.has(draft.topicKey))
+        .filter((draft) => !draft.unitKey || !knownUnits.has(draft.unitKey))
         .map((draft) => draft.key),
     ];
-  }, [editor.drafts, editor.topicDrafts, activeKind]);
+  }, [editor.drafts, editor.unitDrafts, activeKind]);
 
   // The click handler stays stable so memoized cards are untouched by typing.
   const orderRef = useRef(orderedKeys);
@@ -198,7 +206,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
     const groupTitle = title ?? "uncategorized";
     return (
       <section key={id} className="flex flex-col">
-        <div className="sticky top-0 z-10 -mx-4 mb-2 flex min-h-9 items-center justify-between gap-2 bg-background px-4 pt-1 pb-1 sm:-mx-6 sm:px-6 lg:-mx-7 lg:px-7">
+        <div className="sticky top-0 z-10 -mx-4 flex min-h-9 items-center justify-between gap-2 bg-background px-4 pt-1 pb-1 sm:-mx-6 sm:px-6 lg:-mx-6 lg:px-6">
           {title && <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>}
           <div className="ml-auto flex items-center gap-1">
             <Button
@@ -224,14 +232,15 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
             </Button>
           </div>
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="mt-2 flex flex-col gap-2 pb-4">
           {groupDrafts.map((draft) => (
             <AssignmentCard
               key={draft.key}
               draft={draft}
-              topics={editor.topicDrafts}
+              units={editor.unitDrafts}
               readings={readings}
-              lectures={lectures}
+              getReadings={getReadings}
+              lectures={draft.kind === "exam" ? lectures : undefined}
               open={isOpen(draft.key)}
               status={editor.draftStatusByKey.get(draft.key)}
               selecting={selecting}
@@ -286,17 +295,17 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
+      <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
         <fieldset
           disabled={editor.saving}
-          className="m-0 w-full min-w-0 border-0 p-0"
+          className="m-0 w-full min-w-0 border-0 p-0 lg:h-full lg:min-h-0"
           aria-label="Course editor"
         >
-          <div className="w-full py-6">
-          {/* The sidebar keeps to the left edge and the assignments take every
-              remaining pixel; wide screens should not waste them on margins. */}
-          <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8 2xl:grid-cols-[24rem_minmax(0,1fr)]">
-            <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
+          <div className="w-full lg:h-full lg:min-h-0">
+          {/* From lg up the sidebar is a full-height panel with its own scroll,
+              pinned beside the assignment column. Below lg the whole page scrolls. */}
+          <div className="flex flex-col gap-6 px-4 py-6 sm:px-6 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-0 lg:px-0 lg:py-0 2xl:grid-cols-[24rem_minmax(0,1fr)]">
+            <aside className="flex flex-col gap-4 divide-y divide-border/70 lg:min-h-0 lg:gap-0 lg:overflow-y-auto lg:border-r lg:border-border lg:bg-muted/30 [&>*]:shrink-0">
               <EditorSettingsCard title="Course details" description="This information is visible to course members.">
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
@@ -342,11 +351,12 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                 </div>
               </EditorSettingsCard>
 
-              <CourseTopics
-                topics={editor.topicDrafts}
-                onAdd={editor.addTopic}
-                onUpdate={editor.updateTopic}
-                onRemove={editor.removeTopic}
+              <CourseUnits
+                units={editor.unitDrafts}
+                onAdd={editor.addUnit}
+                onUpdate={editor.updateUnit}
+                onRemove={editor.removeUnit}
+                onMove={editor.moveUnit}
               />
 
               <CourseSharing
@@ -359,7 +369,14 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               <DeleteCourse courseId={course.id} title={editor.title} />
             </aside>
 
-            <section aria-labelledby="assignments-heading" className="flex w-full min-w-0 flex-col gap-4">
+            <section
+              aria-labelledby="assignments-heading"
+              className="flex w-full min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto lg:px-6"
+            >
+              {/* Vertical padding lives inside the scrollport: padding on the
+                  scroll container itself offsets sticky group headers from the
+                  top edge, leaving a gap above them while scrolling. */}
+              <div className="flex flex-col gap-4 lg:py-5">
               <h2 id="assignments-heading" className="sr-only">
                 Assignments
               </h2>
@@ -403,8 +420,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                     <Tabs.Content
                       key={tab.kind}
                       value={tab.kind}
-                      forceMount
-                      className="mt-4 flex flex-col gap-4 data-[state=inactive]:hidden"
+                      className="mt-4 flex flex-col data-[state=inactive]:hidden"
                     >
                       {drafts.length === 0 ? (
                         <div className="flex flex-col items-center rounded-xl border bg-card px-6 py-12 text-center">
@@ -419,24 +435,24 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                         </div>
                       ) : (
                         <>
-                          {editor.topicDrafts.map((topic) => {
-                            const topicAssignments = drafts.filter((draft) => draft.topicKey === topic.key);
-                            if (!topicAssignments.length) return null;
+                          {editor.unitDrafts.map((unit, index) => {
+                            const unitAssignments = drafts.filter((draft) => draft.unitKey === unit.key);
+                            if (!unitAssignments.length) return null;
                             return renderGroup(
-                              `topic-${topic.key}`,
-                              topic.title.trim() || "Untitled topic",
-                              topicAssignments,
+                              `unit-${unit.key}`,
+                              unitLabel(index, unit.title),
+                              unitAssignments,
                             );
                           })}
                           {(() => {
-                            const knownKeys = new Set(editor.topicDrafts.map((topic) => topic.key));
+                            const knownKeys = new Set(editor.unitDrafts.map((unit) => unit.key));
                             const uncategorized = drafts.filter(
-                              (draft) => !draft.topicKey || !knownKeys.has(draft.topicKey),
+                              (draft) => !draft.unitKey || !knownKeys.has(draft.unitKey),
                             );
                             if (!uncategorized.length) return null;
                             return renderGroup(
                               "uncategorized",
-                              editor.topicDrafts.length > 0 ? "Uncategorized" : null,
+                              editor.unitDrafts.length > 0 ? "Uncategorized" : null,
                               uncategorized,
                             );
                           })()}
@@ -486,6 +502,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                   ))}
                 </section>
               )}
+              </div>
             </section>
             </div>
           </div>
@@ -506,7 +523,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <Button variant="outline" size="sm" disabled={editor.saving || activeSelection.size === 0}>
-                  Move to topic <ChevronDown aria-hidden="true" />
+                  Move to unit <ChevronDown aria-hidden="true" />
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
@@ -520,18 +537,18 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                     Move selected to
                   </DropdownMenu.Label>
                   <DropdownMenu.Item
-                    onSelect={() => editor.moveToTopic(activeSelection, null)}
+                    onSelect={() => editor.moveToUnit(activeSelection, null)}
                     className={MENU_ITEM}
                   >
-                    No topic
+                    No unit
                   </DropdownMenu.Item>
-                  {editor.topicDrafts.map((topic) => (
+                  {editor.unitDrafts.map((unit, index) => (
                     <DropdownMenu.Item
-                      key={topic.key}
-                      onSelect={() => editor.moveToTopic(activeSelection, topic.key)}
+                      key={unit.key}
+                      onSelect={() => editor.moveToUnit(activeSelection, unit.key)}
                       className={MENU_ITEM}
                     >
-                      {topic.title.trim() || "Untitled topic"}
+                      {unitLabel(index, unit.title)}
                     </DropdownMenu.Item>
                   ))}
                 </DropdownMenu.Content>

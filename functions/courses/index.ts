@@ -5,12 +5,12 @@ import { attachDatabasePool } from "@neon/functions";
 import { resolveUser, isUuid, corsMiddleware, asRecord } from "../utils";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
-import type { Course, Topic } from "../../src/db/schema";
-import { assignmentReadingLinks, assignments, courses, enrollments, topics } from "../../src/db/schema";
+import type { Course, Unit } from "../../src/db/schema";
+import { assignmentReadingLinks, assignments, courses, enrollments, units } from "../../src/db/schema";
 import { scheduleCourseRemindersForStudent } from "../scheduling";
 import { parseImportManifest } from "./import-manifest";
 import { orderedRoles } from "./roles";
-import type { CourseDetailsDto, CourseDto, CoursePreviewDto, Role, TopicDto } from "@shared/model";
+import type { CourseDetailsDto, CourseDto, CoursePreviewDto, Role, UnitDto } from "@shared/model";
 
 
 const pool = new Pool({ connectionString: process.env["DATABASE_URL"], max: 5 });
@@ -148,7 +148,7 @@ app.post("/courses", async (c) => {
 
 // Import a whole course from an MIT OpenCourseWare ZIP manifest. The browser
 // has already parsed the ZIP (the import is too big to fetch server-side), so
-// this stores the prepared outline in one transaction: course, topics, ordered
+// this stores the prepared outline in one transaction: course, units, ordered
 // assignments, and a dual teacher+student enrollment for the importer.
 app.post("/courses/import", async (c) => {
     const body = asRecord(await c.req.json().catch(() => null));
@@ -171,22 +171,22 @@ app.post("/courses/import", async (c) => {
             .returning();
         if (!course) throw new Error("course insert returned no row");
 
-        // Topics and assignments keep the manifest order in `position`.
-        const topicInternalIds: bigint[] = [];
-        if (parsed.topics.length) {
+        // Units and assignments keep the manifest order in `position`.
+        const unitInternalIds: bigint[] = [];
+        if (parsed.units.length) {
             const rows = await tx
-                .insert(topics)
-                .values(parsed.topics.map((topic, index) => ({
+                .insert(units)
+                .values(parsed.units.map((unit, index) => ({
                     courseInternalId: course.internalId,
-                    title: topic.title,
+                    title: unit.title,
                     position: index,
                 })))
-                .returning({ internalId: topics.internalId, position: topics.position });
+                .returning({ internalId: units.internalId, position: units.position });
             const byPosition = new Map(rows.map((row) => [row.position, row.internalId]));
-            for (let index = 0; index < parsed.topics.length; index++) {
-                const topicInternalId = byPosition.get(index);
-                if (topicInternalId === undefined) throw new Error("topic position missing");
-                topicInternalIds.push(topicInternalId);
+            for (let index = 0; index < parsed.units.length; index++) {
+                const unitInternalId = byPosition.get(index);
+                if (unitInternalId === undefined) throw new Error("unit position missing");
+                unitInternalIds.push(unitInternalId);
             }
         }
 
@@ -197,9 +197,9 @@ app.post("/courses/import", async (c) => {
                 .values([
                     ...parsed.assignments.map((assignment, index) => ({
                         courseInternalId: course.internalId,
-                        topicInternalId: assignment.topicIndex === null
+                        unitInternalId: assignment.unitIndex === null
                             ? null
-                            : topicInternalIds[assignment.topicIndex],
+                            : unitInternalIds[assignment.unitIndex],
                         title: assignment.title,
                         description: assignment.description,
                         resources: assignment.resources,
@@ -210,7 +210,7 @@ app.post("/courses/import", async (c) => {
                     })),
                     ...parsed.readings.map((reading, index) => ({
                         courseInternalId: course.internalId,
-                        topicInternalId: null,
+                        unitInternalId: null,
                         title: reading.title,
                         description: reading.description,
                         resources: reading.resources,
@@ -454,29 +454,29 @@ app.post("/courses/:id/students", async (c) => {
     return c.json({ id, enrolled: result.created, roles: result.roles }, result.created ? 201 : 200);
 });
 
-function toTopicPublic(row: Topic): TopicDto {
+function toUnitPublic(row: Unit): UnitDto {
     return { id: row.id, title: row.title, position: row.position };
 }
 
-async function topicTitleTaken(
+async function unitTitleTaken(
     courseInternalId: bigint,
     title: string,
-    exceptTopicId?: string,
+    exceptUnitId?: string,
 ): Promise<boolean> {
     const [row] = await db
-        .select({ id: topics.id })
-        .from(topics)
+        .select({ id: units.id })
+        .from(units)
         .where(and(
-            eq(topics.courseInternalId, courseInternalId),
-            eq(sql`lower(${topics.title})`, title.toLowerCase()),
-            exceptTopicId ? ne(topics.id, exceptTopicId) : undefined,
+            eq(units.courseInternalId, courseInternalId),
+            eq(sql`lower(${units.title})`, title.toLowerCase()),
+            exceptUnitId ? ne(units.id, exceptUnitId) : undefined,
         ))
         .limit(1);
     return Boolean(row);
 }
 
 // Any active member can read the course outline.
-app.get("/courses/:courseId/topics", async (c) => {
+app.get("/courses/:courseId/units", async (c) => {
     const courseId = c.req.param("courseId");
     if (!isUuid(courseId)) return c.json({ error: "bad id" }, 400);
 
@@ -488,14 +488,14 @@ app.get("/courses/:courseId/topics", async (c) => {
 
     const rows = await db
         .select()
-        .from(topics)
-        .where(eq(topics.courseInternalId, course.internalId))
-        .orderBy(asc(topics.position), asc(topics.title));
-    return c.json({ topics: rows.map(toTopicPublic) });
+        .from(units)
+        .where(eq(units.courseInternalId, course.internalId))
+        .orderBy(asc(units.position), asc(units.title));
+    return c.json({ units: rows.map(toUnitPublic) });
 });
 
-// Create a topic (teacher only). New topics append after the current last one.
-app.post("/courses/:courseId/topics", async (c) => {
+// Create a unit (teacher only). New units append after the current last one.
+app.post("/courses/:courseId/units", async (c) => {
     const courseId = c.req.param("courseId");
     if (!isUuid(courseId)) return c.json({ error: "bad id" }, 400);
 
@@ -510,18 +510,18 @@ app.post("/courses/:courseId/topics", async (c) => {
 
     const title = badField(body["title"], titleSchema);
     if (title === null) return c.json({ error: "bad title" }, 400);
-    if (await topicTitleTaken(course.internalId, title)) {
-        return c.json({ error: "a topic with that name already exists" }, 409);
+    if (await unitTitleTaken(course.internalId, title)) {
+        return c.json({ error: "a unit with that name already exists" }, 409);
     }
 
     let position: number;
     const rawPosition = body["position"];
     if (rawPosition === undefined) {
         const [last] = await db
-            .select({ position: topics.position })
-            .from(topics)
-            .where(eq(topics.courseInternalId, course.internalId))
-            .orderBy(desc(topics.position))
+            .select({ position: units.position })
+            .from(units)
+            .where(eq(units.courseInternalId, course.internalId))
+            .orderBy(desc(units.position))
             .limit(1);
         position = (last?.position ?? -1) + 1;
     } else {
@@ -533,18 +533,18 @@ app.post("/courses/:courseId/topics", async (c) => {
     }
 
     const [created] = await db
-        .insert(topics)
+        .insert(units)
         .values({ courseInternalId: course.internalId, title, position })
         .returning();
-    if (!created) throw new Error("topic insert returned no row");
-    return c.json(toTopicPublic(created), 201);
+    if (!created) throw new Error("unit insert returned no row");
+    return c.json(toUnitPublic(created), 201);
 });
 
-// Rename or reposition a topic (teacher only).
-app.patch("/courses/:courseId/topics/:topicId", async (c) => {
+// Rename or reposition a unit (teacher only).
+app.patch("/courses/:courseId/units/:unitId", async (c) => {
     const courseId = c.req.param("courseId");
-    const topicId = c.req.param("topicId");
-    if (!isUuid(courseId) || !isUuid(topicId)) return c.json({ error: "bad id" }, 400);
+    const unitId = c.req.param("unitId");
+    if (!isUuid(courseId) || !isUuid(unitId)) return c.json({ error: "bad id" }, 400);
 
     const body = asRecord(await c.req.json().catch(() => null));
 
@@ -557,17 +557,17 @@ app.patch("/courses/:courseId/topics/:topicId", async (c) => {
 
     const [existing] = await db
         .select()
-        .from(topics)
-        .where(and(eq(topics.id, topicId), eq(topics.courseInternalId, course.internalId)));
+        .from(units)
+        .where(and(eq(units.id, unitId), eq(units.courseInternalId, course.internalId)));
     if (!existing) return c.json({ error: "not found" }, 404);
 
-    const fields: Partial<Pick<Topic, "title" | "position">> = {};
+    const fields: Partial<Pick<Unit, "title" | "position">> = {};
     const rawTitle = body["title"];
     if (rawTitle !== undefined) {
         const title = badField(rawTitle, titleSchema);
         if (title === null) return c.json({ error: "bad title" }, 400);
-        if (await topicTitleTaken(course.internalId, title, topicId)) {
-            return c.json({ error: "a topic with that name already exists" }, 409);
+        if (await unitTitleTaken(course.internalId, title, unitId)) {
+            return c.json({ error: "a unit with that name already exists" }, 409);
         }
         fields.title = title;
     }
@@ -582,19 +582,19 @@ app.patch("/courses/:courseId/topics/:topicId", async (c) => {
     if (!Object.keys(fields).length) return c.json({ error: "no fields to update" }, 400);
 
     const [updated] = await db
-        .update(topics)
+        .update(units)
         .set(fields)
-        .where(and(eq(topics.id, topicId), eq(topics.courseInternalId, course.internalId)))
+        .where(and(eq(units.id, unitId), eq(units.courseInternalId, course.internalId)))
         .returning();
     if (!updated) return c.json({ error: "not found" }, 404);
-    return c.json(toTopicPublic(updated));
+    return c.json(toUnitPublic(updated));
 });
 
-// Delete a topic (teacher only). Its assignments become uncategorized.
-app.delete("/courses/:courseId/topics/:topicId", async (c) => {
+// Delete a unit (teacher only). Its assignments become uncategorized.
+app.delete("/courses/:courseId/units/:unitId", async (c) => {
     const courseId = c.req.param("courseId");
-    const topicId = c.req.param("topicId");
-    if (!isUuid(courseId) || !isUuid(topicId)) return c.json({ error: "bad id" }, 400);
+    const unitId = c.req.param("unitId");
+    if (!isUuid(courseId) || !isUuid(unitId)) return c.json({ error: "bad id" }, 400);
 
     const userInternalId = await resolveUser(db, c.req.query("username"));
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
@@ -604,9 +604,9 @@ app.delete("/courses/:courseId/topics/:topicId", async (c) => {
     if (course.role !== "teacher") return c.json({ error: "forbidden" }, 403);
 
     const deleted = await db
-        .delete(topics)
-        .where(and(eq(topics.id, topicId), eq(topics.courseInternalId, course.internalId)))
-        .returning({ id: topics.id });
+        .delete(units)
+        .where(and(eq(units.id, unitId), eq(units.courseInternalId, course.internalId)))
+        .returning({ id: units.id });
     if (!deleted.length) return c.json({ error: "not found" }, 404);
     return c.body(null, 204);
 });

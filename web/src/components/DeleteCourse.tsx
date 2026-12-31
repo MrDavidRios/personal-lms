@@ -42,7 +42,7 @@ export default function DeleteCourse({ courseId, title }: { courseId: string; ti
         open={open}
         onOpenChange={setOpen}
         title={`Delete “${name}”?`}
-        description="This permanently deletes the course, its topics and assignments, and every student's progress and reminders. This cannot be undone."
+        description="This permanently deletes the course, its units and assignments, and every student's progress and reminders. This cannot be undone."
         confirmLabel="Delete course"
         busyLabel="Deleting…"
         busy={busy}

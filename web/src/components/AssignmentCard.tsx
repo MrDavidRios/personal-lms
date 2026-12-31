@@ -1,4 +1,4 @@
-import { Check, ChevronDown, EyeOff, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Eye, EyeOff, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { memo } from "react";
 import { format } from "date-fns";
 import { DropdownMenu } from "radix-ui";
@@ -11,18 +11,20 @@ import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { EditableText } from "@/components/ui/EditableText";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
-import { MenuPicker } from "@/components/ui/MenuPicker";
 import { Textarea } from "@/components/ui/Textarea";
 import { ReadingEditor } from "@/components/ReadingEditor";
-import { REMINDER_OPTIONS, type Draft, type DraftStatus, type TopicDraft } from "@/lib/drafts";
+import { REMINDER_OPTIONS, type Draft, type DraftStatus, type UnitDraft } from "@/lib/drafts";
+import { unitLabel } from "@/lib/units";
 import type { ReminderBefore } from "@shared/model";
 type Props = {
   draft: Draft;
-  topics: TopicDraft[];
+  units: UnitDraft[];
   /** Every reading draft in the course, shared between its parent items. */
   readings: Draft[];
+  /** Reads the current readings when a lazy menu opens, without re-rendering the card. */
+  getReadings?: (() => Draft[]) | undefined;
   /** Every lecture draft in the course, for exam associations. */
-  lectures?: Draft[];
+  lectures?: Draft[] | undefined;
   open: boolean;
   status?: DraftStatus | undefined;
   /** Whether the editor is in bulk-selection mode. */
@@ -150,10 +152,79 @@ function MultiSelectDropdown({
   );
 }
 
+function LinkExistingReadingItems({
+  parentKey,
+  linkedIds,
+  getReadings,
+  onLinkReading,
+}: {
+  parentKey: string;
+  linkedIds: string[];
+  getReadings: () => Draft[];
+  onLinkReading?: ((parentKey: string, readingKey: string) => void) | undefined;
+}) {
+  const linkable = getReadings().filter((reading) => !linkedIds.includes(reading.key));
+  return (
+    <>
+      <DropdownMenu.Label className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+        Share an existing reading
+      </DropdownMenu.Label>
+      {linkable.map((reading) => (
+        <DropdownMenu.Item
+          key={reading.key}
+          onSelect={() => onLinkReading?.(parentKey, reading.key)}
+          className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap outline-none select-none focus:bg-accent focus:text-accent-foreground"
+        >
+          <span className="truncate">{reading.title.trim() || "Untitled reading"}</span>
+        </DropdownMenu.Item>
+      ))}
+    </>
+  );
+}
+
+function LinkExistingReadingsMenu({
+  parentKey,
+  linkedIds,
+  getReadings,
+  onLinkReading,
+}: {
+  parentKey: string;
+  linkedIds: string[];
+  getReadings: () => Draft[];
+  onLinkReading?: ((parentKey: string, readingKey: string) => void) | undefined;
+}) {
+  const hasLinkable = getReadings().some((reading) => !linkedIds.includes(reading.key));
+  if (!hasLinkable) return null;
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Button type="button" variant="outline" size="sm">
+          <Link2 aria-hidden="true" /> Link existing <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 max-h-72 w-60 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          <LinkExistingReadingItems
+            parentKey={parentKey}
+            linkedIds={linkedIds}
+            getReadings={getReadings}
+            onLinkReading={onLinkReading}
+          />
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
 function AssignmentCard({
   draft,
-  topics,
+  units,
   readings,
+  getReadings,
   lectures = [],
   open,
   status,
@@ -167,6 +238,7 @@ function AssignmentCard({
   onLinkReading,
   onUnlinkReading,
 }: Props) {
+  const readCurrentReadings = getReadings ?? (() => readings);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange(draft.key, { ...draft, [key]: value });
   const idFor = (name: string) => `${draft.key}-${name}`;
   const untitled = UNTITLED[draft.kind];
@@ -174,24 +246,22 @@ function AssignmentCard({
   const linkedReadings = draft.readingIds
     .map((ref) => readingsByKey.get(ref))
     .filter((reading): reading is Draft => Boolean(reading));
-  const linkableReadings = readings.filter((reading) => !draft.readingIds.includes(reading.key));
   // Only the collapsed header needs it; the open card already shows the pickers.
   // CourseEditor always controls `open`, so `false` is the reliable collapsed state.
   const collapsedDue = open ? null : dueLabel(draft.dueDate);
-  const topicTitle = (topic: TopicDraft) => topic.title.trim() || "Untitled topic";
-  const selectedTopic = draft.topicKey ? topics.find((topic) => topic.key === draft.topicKey) : undefined;
-  const topicOptions = [
-    { value: "__none", label: "No topic" },
-    ...topics.map((topic) => ({ value: topic.key, label: topicTitle(topic) })),
+  const selectedUnit = draft.unitKey ? units.find((unit) => unit.key === draft.unitKey) : undefined;
+  const unitOptions = [
+    { value: "__none", label: "No unit" },
+    ...units.map((unit, index) => ({ value: unit.key, label: unitLabel(index, unit.title) })),
   ];
-  // A topic key that is no longer in the list reads as "No topic", matching the trigger label.
-  const topicValue = selectedTopic ? selectedTopic.key : "__none";
+  // A unit key that is no longer in the list reads as "No unit", matching the trigger label.
+  const unitValue = selectedUnit ? selectedUnit.key : "__none";
 
   function toggleBefore(value: ReminderBefore, on: boolean) {
     set("remindBefore", on ? [...draft.remindBefore, value] : draft.remindBefore.filter((v) => v !== value));
   }
 
-  function toggleLink(field: "topicIds" | "lectureIds", ref: string, on: boolean) {
+  function toggleLink(field: "unitIds" | "lectureIds", ref: string, on: boolean) {
     set(field, on ? [...new Set([...draft[field], ref])] : draft[field].filter((value) => value !== ref));
   }
 
@@ -262,6 +332,52 @@ function AssignmentCard({
                 sideOffset={4}
                 className="z-50 w-48 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
               >
+                {draft.kind !== "reading" && (
+                  <>
+                    <DropdownMenu.Sub>
+                      <DropdownMenu.SubTrigger className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent">
+                        <span className="min-w-0 flex-1 truncate">Move to unit</span>
+                        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                      </DropdownMenu.SubTrigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.SubContent
+                          sideOffset={6}
+                          className="z-50 max-h-72 w-max min-w-64 max-w-[min(32rem,var(--radix-dropdown-menu-content-available-width))] overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+                        >
+                          <DropdownMenu.RadioGroup
+                            value={unitValue}
+                            onValueChange={(value) => set("unitKey", value === "__none" ? null : value)}
+                          >
+                            {unitOptions.map((option) => (
+                              <DropdownMenu.RadioItem
+                                key={option.value}
+                                value={option.value}
+                                className="relative flex cursor-default items-center rounded-md py-2 pr-2 pl-7 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground"
+                              >
+                                <DropdownMenu.ItemIndicator className="absolute left-2 inline-flex items-center">
+                                  <Check aria-hidden="true" className="size-4" />
+                                </DropdownMenu.ItemIndicator>
+                                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                              </DropdownMenu.RadioItem>
+                            ))}
+                          </DropdownMenu.RadioGroup>
+                        </DropdownMenu.SubContent>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Sub>
+                    <DropdownMenu.Item
+                      onSelect={() => set("hidden", !draft.hidden)}
+                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground"
+                    >
+                      {draft.hidden ? (
+                        <Eye aria-hidden="true" className="size-4" />
+                      ) : (
+                        <EyeOff aria-hidden="true" className="size-4" />
+                      )}
+                      {draft.hidden ? "Show to students" : "Hide from students"}
+                    </DropdownMenu.Item>
+                    <div className="-mx-1 my-1 h-px bg-border" aria-hidden="true" />
+                  </>
+                )}
                 <DropdownMenu.Item
                   onSelect={() => onRemove(draft.key)}
                   className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap text-destructive outline-none select-none focus:bg-destructive/10"
@@ -285,45 +401,22 @@ function AssignmentCard({
               onChange={(e) => set("description", e.target.value)}
             />
           </div>
-          <div className="flex flex-col gap-2 sm:w-fit sm:min-w-48">
-            <Label htmlFor={idFor("topic")}>Topic</Label>
-            <MenuPicker
-              value={topicValue}
-              onValueChange={(value) => set("topicKey", value === "__none" ? null : value)}
-              options={topicOptions}
-              align="start"
-              contentClassName="min-w-(--radix-dropdown-menu-trigger-width)"
-              trigger={
-                <Button
-                  id={idFor("topic")}
-                  type="button"
-                  variant="outline"
-                  className="group/topic w-full justify-between gap-2 border-input bg-transparent font-normal"
-                >
-                  <span className="min-w-0 truncate">
-                    {selectedTopic ? topicTitle(selectedTopic) : "No topic"}
-                  </span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/topic:rotate-180"
-                  />
-                </Button>
-              }
-            />
-          </div>
         </section>
 
         {draft.kind === "exam" && (
           <>
             <fieldset className="flex flex-col gap-2">
-              <legend className="text-sm font-medium">Topics covered</legend>
+              <legend className="text-sm font-medium">Units covered</legend>
               <MultiSelectDropdown
-                label="Topics covered"
-                placeholder="Select topics"
-                emptyText="Add topics to the course to link them."
-                options={topics.map((topic) => ({ key: topic.key, title: topicTitle(topic) }))}
-                selected={draft.topicIds}
-                onToggle={(key, on) => toggleLink("topicIds", key, on)}
+                label="Units covered"
+                placeholder="Select units"
+                emptyText="Add units to the course to link them."
+                options={units.map((unit, index) => ({
+                  key: unit.key,
+                  title: unitLabel(index, unit.title),
+                }))}
+                selected={draft.unitIds}
+                onToggle={(key, on) => toggleLink("unitIds", key, on)}
               />
             </fieldset>
 
@@ -442,35 +535,12 @@ function AssignmentCard({
               <Button type="button" variant="outline" size="sm" onClick={() => onAddReading?.(draft.key)}>
                 <Plus aria-hidden="true" /> New reading
               </Button>
-              {linkableReadings.length > 0 && (
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger asChild>
-                    <Button type="button" variant="outline" size="sm">
-                      <Link2 aria-hidden="true" /> Link existing <ChevronDown aria-hidden="true" />
-                    </Button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content
-                      align="start"
-                      sideOffset={4}
-                      className="z-50 max-h-72 w-60 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
-                    >
-                      <DropdownMenu.Label className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                        Share an existing reading
-                      </DropdownMenu.Label>
-                      {linkableReadings.map((reading) => (
-                        <DropdownMenu.Item
-                          key={reading.key}
-                          onSelect={() => onLinkReading?.(draft.key, reading.key)}
-                          className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap outline-none select-none focus:bg-accent focus:text-accent-foreground"
-                        >
-                          <span className="truncate">{reading.title.trim() || "Untitled reading"}</span>
-                        </DropdownMenu.Item>
-                      ))}
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
-              )}
+              <LinkExistingReadingsMenu
+                parentKey={draft.key}
+                linkedIds={draft.readingIds}
+                getReadings={readCurrentReadings}
+                onLinkReading={onLinkReading}
+              />
             </div>
           </div>
         </fieldset>
@@ -499,25 +569,6 @@ function AssignmentCard({
       </div>
 
       <div className="flex flex-col gap-6">
-        {draft.kind !== "reading" && (
-          <fieldset className="rounded-xl border bg-muted/40 p-3">
-            <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Visibility</legend>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id={idFor("hidden")}
-                checked={draft.hidden}
-                onCheckedChange={(checked) => set("hidden", checked === true)}
-              />
-              <Label htmlFor={idFor("hidden")} className="font-normal">
-                Hide from students
-              </Label>
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Students won’t see this item, its reminders, or its readings until it is shown again.
-            </p>
-          </fieldset>
-        )}
-
         <fieldset className="rounded-xl border bg-muted/40 p-3">
           <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Remind students</legend>
           <div className="flex items-center gap-2">
@@ -553,4 +604,39 @@ function AssignmentCard({
   );
 }
 
-export default memo(AssignmentCard);
+// A reading draft changes on every keystroke while editing it. Only cards that
+// actually link that reading need their resolved reading objects to update; the
+// "Link existing" menu reads the current list lazily when it opens.
+function sameDraftList(prev: Draft[] | undefined, next: Draft[] | undefined): boolean {
+  if (prev === next) return true;
+  if (!prev || !next || prev.length !== next.length) return false;
+  return prev.every((draft, index) => draft === next[index]);
+}
+
+function assignmentCardPropsEqual(prev: Props, next: Props) {
+  if (
+    prev.draft !== next.draft ||
+    prev.units !== next.units ||
+    !sameDraftList(prev.lectures, next.lectures) ||
+    prev.open !== next.open ||
+    prev.status !== next.status ||
+    prev.selecting !== next.selecting ||
+    prev.selected !== next.selected ||
+    prev.onSelect !== next.onSelect ||
+    prev.onOpenChange !== next.onOpenChange ||
+    prev.onChange !== next.onChange ||
+    prev.onRemove !== next.onRemove ||
+    prev.onAddReading !== next.onAddReading ||
+    prev.onLinkReading !== next.onLinkReading ||
+    prev.onUnlinkReading !== next.onUnlinkReading ||
+    prev.getReadings !== next.getReadings
+  ) {
+    return false;
+  }
+  if (prev.readings === next.readings) return true;
+  const prevByKey = new Map(prev.readings.map((reading) => [reading.key, reading]));
+  const nextByKey = new Map(next.readings.map((reading) => [reading.key, reading]));
+  return next.draft.readingIds.every((key) => prevByKey.get(key) === nextByKey.get(key));
+}
+
+export default memo(AssignmentCard, assignmentCardPropsEqual);

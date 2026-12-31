@@ -17,7 +17,7 @@ export function EditorSettingsCard({ title, description, children }: Props) {
   const desktop = useMediaQuery(DESKTOP);
 
   return (
-    <CollapsibleCard title={title} description={description} collapsible={!desktop}>
+    <CollapsibleCard title={title} description={description} collapsible={!desktop} flat>
       {children}
     </CollapsibleCard>
   );

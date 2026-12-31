@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import CourseView from "@/components/CourseView";
-import type { AssignmentDto, CourseDto, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, UnitDto } from "@shared/model";
 
 const base = {
   description: null,
@@ -12,8 +12,8 @@ const base = {
   remindAtStart: false,
   remindBefore: [],
   hidden: false,
-  topicId: null,
-  topicIds: [],
+  unitId: null,
+  unitIds: [],
   lectureIds: [],
   readingIds: [],
   state: null,
@@ -44,14 +44,14 @@ const reading: AssignmentDto = {
   description: "Read before class",
 };
 
-const topics: TopicDto[] = [];
+const units: UnitDto[] = [];
 
 test("readings render inside their parent and do not add to completion counts", () => {
   const html = renderToStaticMarkup(
     createElement(CourseView, {
       course,
       assignments: [lecture, reading],
-      topics,
+      units,
     }),
   );
 
@@ -68,11 +68,11 @@ test("highlights the next incomplete item and expands only its section", () => {
     createElement(CourseView, {
       course,
       assignments: [
-        { ...lecture, id: "a1", title: "Lecture 1", topicId: "t1", state: "complete", readingIds: [] },
-        { ...lecture, id: "a2", title: "Lecture 2", topicId: "t1", readingIds: [] },
-        { ...lecture, id: "a3", title: "Lecture 3", topicId: "t2", readingIds: [] },
+        { ...lecture, id: "a1", title: "Lecture 1", unitId: "t1", state: "complete", readingIds: [] },
+        { ...lecture, id: "a2", title: "Lecture 2", unitId: "t1", readingIds: [] },
+        { ...lecture, id: "a3", title: "Lecture 3", unitId: "t2", readingIds: [] },
       ],
-      topics: [
+      units: [
         { id: "t1", title: "Week 1", position: 0 },
         { id: "t2", title: "Week 2", position: 1 },
       ],
@@ -105,7 +105,7 @@ test("renders combined lecture modalities as labeled resource links", () => {
           ],
         },
       ],
-      topics,
+      units,
     }),
   );
 
@@ -121,7 +121,7 @@ test("shows an all-caught-up state instead of an up-next item", () => {
     createElement(CourseView, {
       course,
       assignments: [{ ...lecture, state: "complete" }],
-      topics,
+      units,
     }),
   );
 
@@ -130,30 +130,30 @@ test("shows an all-caught-up state instead of an up-next item", () => {
   expect(html).toContain("100%");
 });
 
-test("exams list the topics and lectures they cover", () => {
+test("exams list the units and lectures they cover", () => {
   const html = renderToStaticMarkup(
     createElement(CourseView, {
       course,
       assignments: [
-        { ...lecture, id: "l1", title: "Lecture 1", topicId: "t1", readingIds: [] },
+        { ...lecture, id: "l1", title: "Lecture 1", unitId: "t1", readingIds: [] },
         {
           ...base,
           id: "e1",
           title: "Midterm",
           kind: "exam",
-          topicId: "t1",
-          topicIds: ["t1", "t2"],
+          unitId: "t1",
+          unitIds: ["t1", "t2"],
           lectureIds: ["l1"],
         },
       ],
-      topics: [
+      units: [
         { id: "t1", title: "Circuits", position: 0 },
         { id: "t2", title: "Signals", position: 1 },
       ],
     }),
   );
 
-  expect(html).toContain("Covers topics: Circuits, Signals");
+  expect(html).toContain("Covers units: Unit 1: Circuits, Unit 2: Signals");
   expect(html).toContain("Covers lectures: Lecture 1");
 });
 
@@ -162,19 +162,19 @@ test("hidden assignments are omitted from the student view", () => {
     createElement(CourseView, {
       course,
       assignments: [
-        { ...lecture, id: "l1", title: "Visible lecture", topicId: "t1", readingIds: [] },
-        { ...lecture, id: "l2", title: "Hidden lecture", topicId: "t1", readingIds: [], hidden: true },
+        { ...lecture, id: "l1", title: "Visible lecture", unitId: "t1", readingIds: [] },
+        { ...lecture, id: "l2", title: "Hidden lecture", unitId: "t1", readingIds: [], hidden: true },
         {
           ...lecture,
           id: "e1",
           title: "Hidden exam",
           kind: "exam",
-          topicId: "t1",
+          unitId: "t1",
           readingIds: [],
           hidden: true,
         },
       ],
-      topics: [{ id: "t1", title: "Topic", position: 0 }],
+      units: [{ id: "t1", title: "Unit", position: 0 }],
     }),
   );
 

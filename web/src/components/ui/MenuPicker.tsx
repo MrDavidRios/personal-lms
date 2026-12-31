@@ -22,7 +22,7 @@ type Props = {
   contentClassName?: string;
 };
 
-// Single-choice menu shared by the theme picker and the assignment topic picker,
+// Single-choice menu shared by the theme picker and the assignment unit picker,
 // so both panels use the same radius, hover and checked styling.
 export function MenuPicker({
   trigger,

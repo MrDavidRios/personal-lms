@@ -16,6 +16,8 @@ type BaseProps = {
   defaultOpen?: boolean | (() => boolean);
   /** When false the card is a static panel: no toggle, no chevron, body always shown. */
   collapsible?: boolean;
+  /** Drop the card chrome (border, radius, background) for flat side panels. */
+  flat?: boolean;
   children: ReactNode;
   contentClassName?: string | undefined;
 };
@@ -49,6 +51,7 @@ export function CollapsibleCard({
   onOpenChange,
   defaultOpen = false,
   collapsible = true,
+  flat = false,
   children,
   contentClassName,
 }: Props) {
@@ -64,12 +67,28 @@ export function CollapsibleCard({
   }
 
   return (
-    <Card className="gap-0 py-0">
-      <div className={cn("flex items-center gap-1 pr-2", collapsible && "transition-colors hover:bg-muted/40")}>
+    <Card
+      className={cn(
+        "gap-0 py-0",
+        flat && "rounded-none bg-transparent py-0 ring-0 lg:px-4 lg:py-2",
+      )}
+    >
+      <div
+        className={cn(
+          "flex items-center gap-1",
+          !flat && "pr-2",
+          collapsible && "transition-colors hover:bg-muted/40",
+        )}
+      >
         {!collapsible ? (
           // No chevron, so no chevron inset either: the title lines up with the
           // card body instead of being pushed right by an invisible spacer.
-          <div className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 font-medium">
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2 font-medium",
+              flat ? "py-2" : "px-4 py-3",
+            )}
+          >
             {titleField ?? <span className="truncate">{title}</span>}
             {meta}
           </div>
@@ -79,7 +98,10 @@ export function CollapsibleCard({
             aria-expanded={open}
             aria-controls={open ? contentId : undefined}
             onClick={toggle}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-4 py-3 text-left font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              flat ? "py-2" : "px-4 py-3",
+            )}
           >
             {chevron(open)}
             <span className="truncate">{title}</span>
@@ -113,11 +135,18 @@ export function CollapsibleCard({
           </div>
         )}
         {/* Positioned so it paints over the bar control, without out-stacking
-            the sticky topic headings above it. */}
+            the sticky unit headings above it. */}
         {action && <div className="relative shrink-0">{action}</div>}
       </div>
       {open && (
-        <CardContent id={contentId} className={cn("flex flex-col gap-4 pt-2 pb-4", contentClassName)}>
+        <CardContent
+          id={contentId}
+          className={cn(
+            "flex flex-col gap-4 pt-2 pb-4",
+            flat && "px-0",
+            contentClassName,
+          )}
+        >
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
           {children}
         </CardContent>

@@ -5,7 +5,7 @@ const valid = {
     title: "6.002 Circuits and Electronics",
     description: "An introduction to circuits.",
     sourceUrl: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007",
-    topics: [{ title: "Lecture Notes" }, { title: "Assignments" }],
+    units: [{ title: "Lecture Notes" }, { title: "Assignments" }],
     readings: [
         {
             title: "Chapter 1",
@@ -19,7 +19,7 @@ const valid = {
             kind: "lecture",
             description: null,
             resources: [{ label: "Notes", url: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/6002_l1/" }],
-            topicIndex: 0,
+            unitIndex: 0,
             readingIndexes: [0],
         },
         {
@@ -27,7 +27,7 @@ const valid = {
             kind: "homework",
             description: "Problem set.",
             resources: [{ label: "Resource", url: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/hw1/" }],
-            topicIndex: 1,
+            unitIndex: 1,
             readingIndexes: [],
         },
     ],
@@ -39,12 +39,12 @@ describe("parseImportManifest", () => {
         expect("error" in parsed).toBe(false);
         if ("error" in parsed) return;
         expect(parsed.title).toBe("6.002 Circuits and Electronics");
-        expect(parsed.topics).toEqual([{ title: "Lecture Notes" }, { title: "Assignments" }]);
+        expect(parsed.units).toEqual([{ title: "Lecture Notes" }, { title: "Assignments" }]);
         expect(parsed.readings).toEqual([{ title: "Chapter 1", description: null, resources: [] }]);
         expect(parsed.assignments).toHaveLength(2);
         expect(parsed.assignments[0]?.kind).toBe("lecture");
         expect(parsed.assignments[0]?.readingIndexes).toEqual([0]);
-        expect(parsed.assignments[1]?.topicIndex).toBe(1);
+        expect(parsed.assignments[1]?.unitIndex).toBe(1);
     });
 
     test("rejects non-objects and a missing title", () => {
@@ -148,28 +148,28 @@ describe("parseImportManifest", () => {
         expect(parsed.assignments[0]?.readingIndexes).toEqual([0]);
     });
 
-    test("rejects topic indexes outside the topics list", () => {
+    test("rejects unit indexes outside the units list", () => {
         expect(
             parseImportManifest({
                 ...valid,
-                assignments: [{ ...valid.assignments[0], topicIndex: 2 }],
+                assignments: [{ ...valid.assignments[0], unitIndex: 2 }],
             }),
-        ).toEqual({ error: "bad topicIndex" });
+        ).toEqual({ error: "bad unitIndex" });
         expect(
             parseImportManifest({
                 ...valid,
-                assignments: [{ ...valid.assignments[0], topicIndex: -1 }],
+                assignments: [{ ...valid.assignments[0], unitIndex: -1 }],
             }),
-        ).toEqual({ error: "bad topicIndex" });
+        ).toEqual({ error: "bad unitIndex" });
     });
 
-    test("rejects duplicate topic titles case-insensitively", () => {
+    test("rejects duplicate unit titles case-insensitively", () => {
         expect(
             parseImportManifest({
                 ...valid,
-                topics: [{ title: "Labs" }, { title: "labs" }],
+                units: [{ title: "Labs" }, { title: "labs" }],
             }),
-        ).toEqual({ error: "duplicate topic title" });
+        ).toEqual({ error: "duplicate unit title" });
     });
 
     test("caps the manifest size", () => {

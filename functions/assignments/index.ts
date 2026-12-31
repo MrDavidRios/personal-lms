@@ -11,11 +11,11 @@ import {
     assignmentLectureLinks,
     assignmentProgress,
     assignmentReadingLinks,
-    assignmentTopicLinks,
+    assignmentUnitLinks,
     assignments,
     courses,
     enrollments,
-    topics,
+    units,
 } from "../../src/db/schema";
 import type { AssignmentDto, ProgressState, Role } from "@shared/model";
 import { progressStateSchema } from "@shared/schemas";
@@ -31,8 +31,8 @@ app.use("*", corsMiddleware());
 
 function toPublic(
     row: Assignment,
-    topicId: string | null,
-    topicIds: string[],
+    unitId: string | null,
+    unitIds: string[],
     lectureIds: string[],
     readingIds: string[],
     state: ProgressState | null,
@@ -48,8 +48,8 @@ function toPublic(
         remindAtStart: row.remindAtStart,
         remindBefore: row.remindBefore,
         hidden: row.hidden,
-        topicId,
-        topicIds,
+        unitId,
+        unitIds,
         lectureIds,
         readingIds,
         state,
@@ -79,23 +79,23 @@ async function progressByAssignment(
 }
 
 
-async function topicIdsByAssignment(ids: bigint[]): Promise<Map<bigint, string[]>> {
+async function unitIdsByAssignment(ids: bigint[]): Promise<Map<bigint, string[]>> {
     const grouped = new Map<bigint, string[]>();
     if (!ids.length) return grouped;
 
     const rows = await db
         .select({
-            assignmentInternalId: assignmentTopicLinks.assignmentInternalId,
-            topicId: topics.id,
+            assignmentInternalId: assignmentUnitLinks.assignmentInternalId,
+            unitId: units.id,
         })
-        .from(assignmentTopicLinks)
-        .innerJoin(topics, eq(topics.internalId, assignmentTopicLinks.topicInternalId))
-        .where(inArray(assignmentTopicLinks.assignmentInternalId, ids))
-        .orderBy(asc(topics.position), asc(topics.title));
+        .from(assignmentUnitLinks)
+        .innerJoin(units, eq(units.internalId, assignmentUnitLinks.unitInternalId))
+        .where(inArray(assignmentUnitLinks.assignmentInternalId, ids))
+        .orderBy(asc(units.position), asc(units.title));
 
     for (const row of rows) {
         const current = grouped.get(row.assignmentInternalId) ?? [];
-        current.push(row.topicId);
+        current.push(row.unitId);
         grouped.set(row.assignmentInternalId, current);
     }
     return grouped;
@@ -145,38 +145,38 @@ async function readingIdsByAssignment(ids: bigint[]): Promise<Map<bigint, string
     return grouped;
 }
 
-async function topicPublicId(topicInternalId: bigint | null): Promise<string | null> {
-    if (topicInternalId === null) return null;
+async function unitPublicId(unitInternalId: bigint | null): Promise<string | null> {
+    if (unitInternalId === null) return null;
     const [row] = await db
-        .select({ id: topics.id })
-        .from(topics)
-        .where(eq(topics.internalId, topicInternalId));
+        .select({ id: units.id })
+        .from(units)
+        .where(eq(units.internalId, unitInternalId));
     return row?.id ?? null;
 }
 
 async function toAssignmentDto(row: Assignment, userInternalId: bigint): Promise<AssignmentDto> {
-    const [topicId, topicIds, lectureIds, readings, progress] = await Promise.all([
-        topicPublicId(row.topicInternalId),
-        topicIdsByAssignment([row.internalId]),
+    const [unitId, unitIds, lectureIds, readings, progress] = await Promise.all([
+        unitPublicId(row.unitInternalId),
+        unitIdsByAssignment([row.internalId]),
         lectureIdsByAssignment([row.internalId]),
         readingIdsByAssignment([row.internalId]),
         progressByAssignment(userInternalId, [row.internalId]),
     ]);
     return toPublic(
         row,
-        topicId,
-        topicIds.get(row.internalId) ?? [],
+        unitId,
+        unitIds.get(row.internalId) ?? [],
         lectureIds.get(row.internalId) ?? [],
         readings.get(row.internalId) ?? [],
         progress.get(row.internalId) ?? null,
     );
 }
 
-async function findTopicInternalId(courseInternalId: bigint, topicId: string): Promise<bigint | null> {
+async function findUnitInternalId(courseInternalId: bigint, unitId: string): Promise<bigint | null> {
     const [row] = await db
-        .select({ internalId: topics.internalId })
-        .from(topics)
-        .where(and(eq(topics.id, topicId), eq(topics.courseInternalId, courseInternalId)));
+        .select({ internalId: units.internalId })
+        .from(units)
+        .where(and(eq(units.id, unitId), eq(units.courseInternalId, courseInternalId)));
     return row?.internalId ?? null;
 }
 
@@ -203,21 +203,21 @@ async function resolveReadingInternalIds(
 }
 
 
-async function resolveTopicInternalIds(
+async function resolveUnitInternalIds(
     courseInternalId: bigint,
-    topicIds: string[],
+    unitIds: string[],
 ): Promise<bigint[] | null> {
-    if (!topicIds.length) return [];
+    if (!unitIds.length) return [];
 
     const rows = await db
-        .select({ internalId: topics.internalId })
-        .from(topics)
+        .select({ internalId: units.internalId })
+        .from(units)
         .where(and(
-            eq(topics.courseInternalId, courseInternalId),
-            inArray(topics.id, topicIds),
+            eq(units.courseInternalId, courseInternalId),
+            inArray(units.id, unitIds),
         ));
 
-    if (rows.length !== topicIds.length) return null;
+    if (rows.length !== unitIds.length) return null;
     return rows.map((row) => row.internalId);
 }
 
@@ -243,19 +243,19 @@ async function resolveLectureInternalIds(
     return rows.map((row) => row.internalId);
 }
 
-async function replaceTopicLinks(
+async function replaceUnitLinks(
     tx: Tx,
     assignmentInternalId: bigint,
-    topicInternalIds: bigint[],
+    unitInternalIds: bigint[],
 ): Promise<void> {
-    await tx.delete(assignmentTopicLinks).where(
-        eq(assignmentTopicLinks.assignmentInternalId, assignmentInternalId),
+    await tx.delete(assignmentUnitLinks).where(
+        eq(assignmentUnitLinks.assignmentInternalId, assignmentInternalId),
     );
-    if (!topicInternalIds.length) return;
-    await tx.insert(assignmentTopicLinks).values(
-        topicInternalIds.map((topicInternalId) => ({
+    if (!unitInternalIds.length) return;
+    await tx.insert(assignmentUnitLinks).values(
+        unitInternalIds.map((unitInternalId) => ({
             assignmentInternalId,
-            topicInternalId,
+            unitInternalId,
         })),
     );
 }
@@ -341,17 +341,17 @@ app.get("/courses/:courseId/assignments", async (c) => {
     if (!course) return c.json({ error: "not found" }, 404);
 
     const allRows = await db
-        .select({ assignment: assignments, topicId: topics.id })
+        .select({ assignment: assignments, unitId: units.id })
         .from(assignments)
-        .leftJoin(topics, eq(topics.internalId, assignments.topicInternalId))
+        .leftJoin(units, eq(units.internalId, assignments.unitInternalId))
         .where(eq(assignments.courseInternalId, course.internalId))
         .orderBy(asc(assignments.dueDate), asc(assignments.position), asc(assignments.title));
     const rows = course.role === "teacher"
         ? allRows
         : allRows.filter((row) => isVisibleToRole(row.assignment, course.role));
     const internalIds = rows.map((row) => row.assignment.internalId);
-    const [topicIds, lectureIds, readingIds, progress] = await Promise.all([
-        topicIdsByAssignment(internalIds),
+    const [unitIds, lectureIds, readingIds, progress] = await Promise.all([
+        unitIdsByAssignment(internalIds),
         lectureIdsByAssignment(internalIds),
         readingIdsByAssignment(internalIds),
         progressByAssignment(userInternalId, internalIds),
@@ -360,8 +360,8 @@ app.get("/courses/:courseId/assignments", async (c) => {
         assignments: rows.map((row) =>
             toPublic(
                 row.assignment,
-                row.topicId,
-                topicIds.get(row.assignment.internalId) ?? [],
+                row.unitId,
+                unitIds.get(row.assignment.internalId) ?? [],
                 lectureIds.get(row.assignment.internalId) ?? [],
                 readingIds.get(row.assignment.internalId) ?? [],
                 progress.get(row.assignment.internalId) ?? null,
@@ -385,7 +385,7 @@ app.post("/courses/:courseId/assignments", async (c) => {
 
     const parsed = parseFields(body);
     if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-    const { fields, topicId, topicIds = [], lectureIds = [], readingIds = [] } = parsed;
+    const { fields, unitId, unitIds = [], lectureIds = [], readingIds = [] } = parsed;
     const title = fields.title;
     const kind = fields.kind;
     if (title === undefined) return c.json({ error: "bad title" }, 400);
@@ -393,19 +393,19 @@ app.post("/courses/:courseId/assignments", async (c) => {
     if (kind === "reading" && readingIds.length) {
         return c.json({ error: "readings cannot link readings" }, 400);
     }
-    if (kind !== "exam" && (topicIds.length || lectureIds.length)) {
-        return c.json({ error: "only exams can link topics and lectures" }, 400);
+    if (kind !== "exam" && (unitIds.length || lectureIds.length)) {
+        return c.json({ error: "only exams can link units and lectures" }, 400);
     }
 
-    let topicInternalId: bigint | null = null;
-    if (topicId && kind !== "reading") {
-        const found = await findTopicInternalId(course.internalId, topicId);
-        if (found === null) return c.json({ error: "bad topicId" }, 400);
-        topicInternalId = found;
+    let unitInternalId: bigint | null = null;
+    if (unitId && kind !== "reading") {
+        const found = await findUnitInternalId(course.internalId, unitId);
+        if (found === null) return c.json({ error: "bad unitId" }, 400);
+        unitInternalId = found;
     }
 
     // Readings are informational children: they have no schedule, reminders,
-    // progress of their own, or topic.
+    // progress of their own, or unit.
     if (kind === "reading") {
         fields.startDate = null;
         fields.dueDate = null;
@@ -416,10 +416,10 @@ app.post("/courses/:courseId/assignments", async (c) => {
 
     const readingInternalIds = await resolveReadingInternalIds(course.internalId, null, readingIds);
     if (readingInternalIds === null) return c.json({ error: "bad readingIds" }, 400);
-    const topicInternalIds = kind === "exam"
-        ? await resolveTopicInternalIds(course.internalId, topicIds)
+    const unitInternalIds = kind === "exam"
+        ? await resolveUnitInternalIds(course.internalId, unitIds)
         : [];
-    if (topicInternalIds === null) return c.json({ error: "bad topicIds" }, 400);
+    if (unitInternalIds === null) return c.json({ error: "bad unitIds" }, 400);
     const lectureInternalIds = kind === "exam"
         ? await resolveLectureInternalIds(course.internalId, null, lectureIds)
         : [];
@@ -440,14 +440,14 @@ app.post("/courses/:courseId/assignments", async (c) => {
                 title,
                 kind,
                 courseInternalId: course.internalId,
-                topicInternalId,
+                unitInternalId,
                 remindAtStart: options.remindAtStart,
                 remindBefore: options.remindBefore,
             })
             .returning();
         if (!assignment) throw new Error("assignment insert returned no row");
         await replaceReadingLinks(tx, assignment.internalId, readingInternalIds);
-        await replaceTopicLinks(tx, assignment.internalId, topicInternalIds);
+        await replaceUnitLinks(tx, assignment.internalId, unitInternalIds);
         await replaceLectureLinks(tx, assignment.internalId, lectureInternalIds);
         await replaceReminders(tx, assignment, new Date());
         return assignment;
@@ -491,37 +491,37 @@ app.patch("/assignments/:id", async (c) => {
 
     const parsed = parseFields(body);
     if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-    const { fields, topicId, topicIds, lectureIds, readingIds } = parsed;
+    const { fields, unitId, unitIds, lectureIds, readingIds } = parsed;
     const nextKind = fields.kind ?? found.assignment.kind;
     if (readingIds?.length && nextKind === "reading") {
         return c.json({ error: "readings cannot link readings" }, 400);
     }
-    if (nextKind !== "exam" && ((topicIds?.length ?? 0) > 0 || (lectureIds?.length ?? 0) > 0)) {
-        return c.json({ error: "only exams can link topics and lectures" }, 400);
+    if (nextKind !== "exam" && ((unitIds?.length ?? 0) > 0 || (lectureIds?.length ?? 0) > 0)) {
+        return c.json({ error: "only exams can link units and lectures" }, 400);
     }
 
     const dbFields: Partial<NewAssignment> = { ...fields };
     if (nextKind === "reading") {
-        dbFields.topicInternalId = null;
+        dbFields.unitInternalId = null;
         dbFields.startDate = null;
         dbFields.dueDate = null;
         dbFields.remindAtStart = false;
         dbFields.remindBefore = [];
         dbFields.hidden = false;
-    } else if (topicId !== undefined) {
-        if (topicId === null) {
-            dbFields.topicInternalId = null;
+    } else if (unitId !== undefined) {
+        if (unitId === null) {
+            dbFields.unitInternalId = null;
         } else {
-            const foundTopic = await findTopicInternalId(found.assignment.courseInternalId, topicId);
-            if (foundTopic === null) return c.json({ error: "bad topicId" }, 400);
-            dbFields.topicInternalId = foundTopic;
+            const foundUnit = await findUnitInternalId(found.assignment.courseInternalId, unitId);
+            if (foundUnit === null) return c.json({ error: "bad unitId" }, 400);
+            dbFields.unitInternalId = foundUnit;
         }
     }
 
     if (
         !Object.keys(dbFields).length &&
         readingIds === undefined &&
-        topicIds === undefined &&
+        unitIds === undefined &&
         lectureIds === undefined
     ) {
         return c.json({ error: "no fields to update" }, 400);
@@ -535,10 +535,10 @@ app.patch("/assignments/:id", async (c) => {
             readingIds,
         );
     if (readingInternalIds === null) return c.json({ error: "bad readingIds" }, 400);
-    const topicInternalIds = topicIds === undefined
+    const unitInternalIds = unitIds === undefined
         ? undefined
-        : await resolveTopicInternalIds(found.assignment.courseInternalId, topicIds);
-    if (topicInternalIds === null) return c.json({ error: "bad topicIds" }, 400);
+        : await resolveUnitInternalIds(found.assignment.courseInternalId, unitIds);
+    if (unitInternalIds === null) return c.json({ error: "bad unitIds" }, 400);
     const lectureInternalIds = lectureIds === undefined
         ? undefined
         : await resolveLectureInternalIds(
@@ -579,10 +579,10 @@ app.patch("/assignments/:id", async (c) => {
         } else if (assignment.kind === "reading") {
             await replaceReadingLinks(tx, assignment.internalId, []);
         }
-        if (topicInternalIds !== undefined) {
-            await replaceTopicLinks(tx, assignment.internalId, topicInternalIds);
+        if (unitInternalIds !== undefined) {
+            await replaceUnitLinks(tx, assignment.internalId, unitInternalIds);
         } else if (assignment.kind !== "exam") {
-            await replaceTopicLinks(tx, assignment.internalId, []);
+            await replaceUnitLinks(tx, assignment.internalId, []);
         }
         if (lectureInternalIds !== undefined) {
             await replaceLectureLinks(tx, assignment.internalId, lectureInternalIds);

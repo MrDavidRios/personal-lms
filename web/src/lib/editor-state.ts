@@ -1,20 +1,20 @@
 import {
-  applyTopic,
+  applyUnit,
   newDraft,
-  newTopicDraft,
+  newUnitDraft,
   removeDrafts,
   toDraft,
-  toTopicDraft,
+  toUnitDraft,
   type Draft,
   type SavedDraft,
-  type TopicDraft,
+  type UnitDraft,
 } from "@/lib/drafts";
-import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
+import type { AssignmentDto, AssignmentKind, CourseDto, UnitDto } from "@shared/model";
 
 export type EditorSource = {
   course: CourseDto;
   assignments: AssignmentDto[];
-  topics: TopicDto[];
+  units: UnitDto[];
 };
 
 export type EditorState = {
@@ -22,7 +22,7 @@ export type EditorState = {
   description: string;
   thumbnailUrl: string;
   drafts: Draft[];
-  topicDrafts: TopicDraft[];
+  unitDrafts: UnitDraft[];
   saving: boolean;
 };
 
@@ -30,21 +30,22 @@ export type EditorAction =
   | { type: "details/title"; value: string }
   | { type: "details/description"; value: string }
   | { type: "details/thumbnailUrl"; value: string }
-  | { type: "draft/add"; kind: AssignmentKind; topicKey: string | null }
+  | { type: "draft/add"; kind: AssignmentKind; unitKey: string | null }
   | { type: "draft/addReadingTo"; parentKey: string }
   | { type: "draft/linkReading"; parentKey: string; readingKey: string }
   | { type: "draft/unlinkReading"; parentKey: string; readingKey: string }
   | { type: "draft/update"; key: string; draft: Draft }
   | { type: "draft/remove"; key: string }
   | { type: "draft/removeMany"; keys: ReadonlySet<string> }
-  | { type: "draft/moveToTopic"; keys: ReadonlySet<string>; topicKey: string | null }
+  | { type: "draft/moveToUnit"; keys: ReadonlySet<string>; unitKey: string | null }
   | { type: "draft/setHidden"; keys: ReadonlySet<string>; hidden: boolean }
   | { type: "draft/replace"; drafts: Draft[] }
   | { type: "draft/markSaved"; key: string; id: string }
-  | { type: "topic/add" }
-  | { type: "topic/update"; key: string; patch: Partial<Pick<TopicDraft, "title" | "position">> }
-  | { type: "topic/remove"; key: string }
-  | { type: "topic/markSaved"; key: string; id: string }
+  | { type: "unit/add" }
+  | { type: "unit/update"; key: string; patch: Partial<Pick<UnitDraft, "title" | "position">> }
+  | { type: "unit/remove"; key: string }
+  | { type: "unit/move"; key: string; toIndex: number }
+  | { type: "unit/markSaved"; key: string; id: string }
   | { type: "saving/set"; saving: boolean }
   | { type: "reset"; source: EditorSource };
 
@@ -54,7 +55,7 @@ function stateFromSource(source: EditorSource): EditorState {
     description: source.course.description ?? "",
     thumbnailUrl: source.course.thumbnailUrl ?? "",
     drafts: source.assignments.map(toDraft),
-    topicDrafts: source.topics.map(toTopicDraft),
+    unitDrafts: source.units.map(toUnitDraft),
     saving: false,
   };
 }
@@ -67,19 +68,19 @@ function markDraftSaved(drafts: Draft[], key: string, id: string): Draft[] {
   return drafts.map((draft) => (draft.key === key ? ({ ...draft, id } satisfies SavedDraft) : draft));
 }
 
-function markTopicSaved(topicDrafts: TopicDraft[], key: string, id: string): TopicDraft[] {
-  return topicDrafts.map((topic) => (topic.key === key ? { ...topic, id } : topic));
+function markUnitSaved(unitDrafts: UnitDraft[], key: string, id: string): UnitDraft[] {
+  return unitDrafts.map((unit) => (unit.key === key ? { ...unit, id } : unit));
 }
 
-function withoutTopic(drafts: Draft[], topicKey: string): Draft[] {
+function withoutUnit(drafts: Draft[], unitKey: string): Draft[] {
   return drafts.map((draft) => {
-    const clearPrimary = draft.topicKey === topicKey;
-    const clearLinked = draft.topicIds.includes(topicKey);
+    const clearPrimary = draft.unitKey === unitKey;
+    const clearLinked = draft.unitIds.includes(unitKey);
     if (!clearPrimary && !clearLinked) return draft;
     return {
       ...draft,
-      topicKey: clearPrimary ? null : draft.topicKey,
-      topicIds: draft.topicIds.filter((id) => id !== topicKey),
+      unitKey: clearPrimary ? null : draft.unitKey,
+      unitIds: draft.unitIds.filter((id) => id !== unitKey),
     };
   });
 }
@@ -97,7 +98,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "details/thumbnailUrl":
       return { ...state, thumbnailUrl: action.value };
     case "draft/add":
-      return { ...state, drafts: [...state.drafts, newDraft(action.kind, action.topicKey)] };
+      return { ...state, drafts: [...state.drafts, newDraft(action.kind, action.unitKey)] };
     case "draft/addReadingTo": {
       const reading = newDraft("reading");
       const drafts = state.drafts.map((draft) =>
@@ -134,8 +135,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, drafts: removeDrafts(state.drafts, new Set([action.key])) };
     case "draft/removeMany":
       return { ...state, drafts: removeDrafts(state.drafts, action.keys) };
-    case "draft/moveToTopic":
-      return { ...state, drafts: applyTopic(state.drafts, action.keys, action.topicKey) };
+    case "draft/moveToUnit":
+      return { ...state, drafts: applyUnit(state.drafts, action.keys, action.unitKey) };
     case "draft/setHidden":
       return {
         ...state,
@@ -149,29 +150,42 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, drafts: action.drafts };
     case "draft/markSaved":
       return { ...state, drafts: markDraftSaved(state.drafts, action.key, action.id) };
-    case "topic/add":
+    case "unit/add":
       return {
         ...state,
-        topicDrafts: [
-          ...state.topicDrafts,
-          newTopicDraft(state.topicDrafts.reduce((max, topic) => Math.max(max, topic.position), -1) + 1),
+        unitDrafts: [
+          ...state.unitDrafts,
+          newUnitDraft(state.unitDrafts.reduce((max, unit) => Math.max(max, unit.position), -1) + 1),
         ],
       };
-    case "topic/update":
+    case "unit/update":
       return {
         ...state,
-        topicDrafts: state.topicDrafts.map((topic) =>
-          topic.key === action.key ? { ...topic, ...action.patch } : topic,
+        unitDrafts: state.unitDrafts.map((unit) =>
+          unit.key === action.key ? { ...unit, ...action.patch } : unit,
         ),
       };
-    case "topic/remove":
+    case "unit/remove":
       return {
         ...state,
-        topicDrafts: state.topicDrafts.filter((topic) => topic.key !== action.key),
-        drafts: withoutTopic(state.drafts, action.key),
+        unitDrafts: state.unitDrafts.filter((unit) => unit.key !== action.key),
+        drafts: withoutUnit(state.drafts, action.key),
       };
-    case "topic/markSaved":
-      return { ...state, topicDrafts: markTopicSaved(state.topicDrafts, action.key, action.id) };
+    case "unit/move": {
+      const fromIndex = state.unitDrafts.findIndex((unit) => unit.key === action.key);
+      const toIndex = Math.max(0, Math.min(action.toIndex, state.unitDrafts.length - 1));
+      if (fromIndex === -1 || toIndex === fromIndex) return state;
+      const unitDrafts = [...state.unitDrafts];
+      const [moved] = unitDrafts.splice(fromIndex, 1);
+      if (!moved) return state;
+      unitDrafts.splice(toIndex, 0, moved);
+      return {
+        ...state,
+        unitDrafts: unitDrafts.map((unit, index) => ({ ...unit, position: index })),
+      };
+    }
+    case "unit/markSaved":
+      return { ...state, unitDrafts: markUnitSaved(state.unitDrafts, action.key, action.id) };
     case "saving/set":
       return { ...state, saving: action.saving };
     case "reset":

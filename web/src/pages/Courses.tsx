@@ -131,7 +131,7 @@ function ImportCourseCard({ username, onCancel }: { username: string; onCancel: 
       const course = await api.importCourse(username, manifest);
       for (const warning of warnings) toast.warning(warning);
       const itemCount = manifest.assignments.length + manifest.readings.length;
-      toast.success(`Imported ${manifest.topics.length} topics and ${itemCount} items`);
+      toast.success(`Imported ${manifest.units.length} units and ${itemCount} items`);
       void navigate(`/courses/${course.id}`);
     });
   }
@@ -142,7 +142,7 @@ function ImportCourseCard({ username, onCancel }: { username: string; onCancel: 
         <CardTitle>Import from MIT OpenCourseWare</CardTitle>
         <CardDescription>
           On the OCW course page, choose <span className="font-medium">Download course</span> to save
-          its ZIP, then choose that file here. Lectures, assignments, labs, and exams become topics
+          its ZIP, then choose that file here. Lectures, assignments, labs, and exams become units
           and assignments you can track.
         </CardDescription>
       </CardHeader>

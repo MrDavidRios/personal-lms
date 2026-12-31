@@ -5,7 +5,7 @@ import type {
   OcwImportAssignment,
   OcwImportManifest,
   OcwImportReading,
-  OcwImportTopic,
+  OcwImportUnit,
 } from "@shared/model";
 
 export type OcwImportPreview = {
@@ -133,7 +133,7 @@ function htmlText(html: string): string {
     .trim();
 }
 
-type ReadingTableRow = { session: string; topic: string; reading: string };
+type ReadingTableRow = { session: string; subject: string; reading: string };
 
 function cellHtml(rowHtml: string): string[] {
   return [...rowHtml.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((cell) => cell[1] ?? "");
@@ -170,11 +170,11 @@ function parseReadingsTable(html: string): ReadingTableRow[] {
     if (rowHtml === undefined) continue;
     const cells = cellTexts(rowHtml);
     if (cells.length < 3) continue;
-    const [session, topic, reading] = cells;
-    if (session === undefined || topic === undefined || reading === undefined) continue;
+    const [session, subject, reading] = cells;
+    if (session === undefined || subject === undefined || reading === undefined) continue;
     if (!/^[A-Za-z]+\d+[A-Za-z0-9]*$/.test(session)) continue;
     if (!reading) continue;
-    rows.push({ session, topic, reading });
+    rows.push({ session, subject, reading });
   }
   return rows;
 }
@@ -190,23 +190,30 @@ function parseLectureNumber(session: string): number | null {
   return null;
 }
 
-const MAX_TOPIC_TITLE = 300;
+const MAX_UNIT_TITLE = 300;
 
-function topicTitle(lecture: number, topic: string): string {
-  const clean = topic.replace(/\s+/g, " ").trim();
-  if (!clean) return `Lecture ${lecture}`;
-  const alreadyNumbered = new RegExp(`^(?:lecture|lec\\.?)\\s*${lecture}\\b`, "i").test(clean);
-  const title = alreadyNumbered ? clean : `Lecture ${lecture}: ${clean}`;
-  return title.length > MAX_TOPIC_TITLE ? `${title.slice(0, MAX_TOPIC_TITLE - 1)}…` : title;
+function unitTitle(subject: string, lectures: number[]): string {
+  const clean = subject.replace(/\s+/g, " ").trim();
+  const fallback = lectures.length
+    ? lectures.length === 1
+      ? `Lecture ${lectures[0]}`
+      : `Lectures ${lectures[0]}–${lectures.at(-1)}`
+    : "Untitled unit";
+  const title = clean || fallback;
+  return title.length > MAX_UNIT_TITLE ? `${title.slice(0, MAX_UNIT_TITLE - 1)}…` : title;
 }
 
-type TopicTableRow = { lecture: number | null; topic: string };
+type SessionSubjectRow = {
+  session: string;
+  lecture: number | null;
+  subject: string;
+};
 
-// Session tables on the calendar and readings pages pair a lecture with its
+// Session tables on the calendar and readings pages pair a session with its
 // subject (LEC # / TOPICS / KEY DATES, SES # / TOPICS / READINGS). Headers are
 // matched so both layouts work without depending on column order.
-function parseTopicTables(html: string): TopicTableRow[] {
-  const rows: TopicTableRow[] = [];
+function parseSessionSubjectRows(html: string): SessionSubjectRow[] {
+  const rows: SessionSubjectRow[] = [];
   for (const table of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
     const tableRows = [...(table[1] ?? "").matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
     const headerCells = tableRows[0] ? cellTexts(tableRows[0][1] ?? "") : [];
@@ -214,19 +221,28 @@ function parseTopicTables(html: string): TopicTableRow[] {
     const sessionCol = headerCells.findIndex(
       (cell) => /ses|lec|class/i.test(cell) || cell.trim() === "#",
     );
-    const topicCol = headerCells.findIndex((cell) => /topic/i.test(cell));
-    if (sessionCol === -1 || topicCol === -1) continue;
+    const subjectCol = headerCells.findIndex((cell) => /topic|subject/i.test(cell));
+    if (sessionCol === -1 || subjectCol === -1) continue;
     for (const row of tableRows.slice(1)) {
       const cells = cellTexts(row[1] ?? "");
       const session = cells[sessionCol];
-      const topic = cells[topicCol];
-      if (!session || !topic) continue;
+      const subject = cells[subjectCol];
+      if (!session || !subject) continue;
       const normalized = session.replace(/\s+/g, " ").trim();
       if (!SESSION_CELL.test(normalized)) continue;
-      rows.push({ lecture: parseLectureNumber(normalized), topic });
+      rows.push({
+        session: normalized,
+        lecture: parseLectureNumber(normalized),
+        subject,
+      });
     }
   }
   return rows;
+}
+
+// Quizzes, exams, and midterms close the current unit in calendar order.
+function closesUnit(session: string): boolean {
+  return /^(?:Q\d|QZ|Quiz|Exam|Midterm|Final)\b/i.test(session.replace(/\s+/g, " ").trim());
 }
 
 type CalendarRow = { lecture: number; keyDates: string[] };
@@ -341,7 +357,13 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
   const courseNumber = text(root.primary_course_number);
   const title = [courseNumber, courseTitle].filter(Boolean).join(" ");
   const description = text(root.course_description) || null;
-  const imageSrc = text(root.image_src);
+  // Course ZIPs still reference the image as ./static_resources/<file>, which
+  // isn't served at the site root. OCW hosts it under the course path instead.
+  const rawImageSrc = text(root.image_src);
+  const staticImage = /^(?:\.\/|\/)?static_resources\/(.+)$/.exec(rawImageSrc);
+  const imageSrc = staticImage?.[1]
+    ? `${OCW_ORIGIN}/${siteUrlPath}/${staticImage[1]}`
+    : rawImageSrc;
   let thumbnailUrl: string | null = null;
   if (imageSrc) {
     try {
@@ -379,7 +401,7 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
     sections.push({ title: text(page?.title) || slug, slugs, key: slug });
   }
   // Keep the gallery's lectures adjacent to the lecture notes page, before
-  // assignments and exams, without turning section names into topics.
+  // assignments and exams, without turning section names into units.
   const lectureNotes = sections.find((section) => section.key === "lecture-notes");
   for (const slug of gallerySlugs) {
     const parsedPage = RawPageSchema.safeParse(json(`video_galleries/${slug}/data.json`));
@@ -466,7 +488,7 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
           kind,
           description,
           resources: resourceEntry ? [resourceEntry] : [],
-          topicIndex: null,
+          unitIndex: null,
           readingIndexes: [],
         };
         lectureAssignments.set(lectureNumber, created);
@@ -479,7 +501,7 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
         kind,
         description,
         resources: resourceEntry ? [resourceEntry] : [],
-        topicIndex: null,
+        unitIndex: null,
         readingIndexes: [],
       });
     }
@@ -524,35 +546,73 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
   }
 
   // Session tables are the course's own syllabus: each lecture session names
-  // the subject it covers. Turn those sessions into topics so lectures and
-  // their readings group as a curriculum instead of by OCW section order.
-  // Calendar rows win over readings rows when both name the same lecture.
-  const lectureTopics = new Map<number, string>();
-  for (const html of [pageHtml("calendar"), readingHtml]) {
-    for (const row of parseTopicTables(html)) {
-      if (row.lecture === null || lectureTopics.has(row.lecture)) continue;
-      const topic = row.topic.replace(/\s+/g, " ").trim();
-      if (topic) lectureTopics.set(row.lecture, topic);
-    }
+  // the subject it covers. Calendar quiz/exam rows split the ordered lectures
+  // into units; a course without those rows falls back to chunks of five.
+  // Readings subjects fill any gaps, while calendar rows win on conflicts.
+  const calendarHtml = pageHtml("calendar");
+  const calendarRows = parseSessionSubjectRows(calendarHtml);
+  const readingRows = parseSessionSubjectRows(readingHtml);
+  const lectureSubjects = new Map<number, string>();
+  for (const row of [...calendarRows, ...readingRows]) {
+    if (row.lecture === null || lectureSubjects.has(row.lecture)) continue;
+    const subject = row.subject.replace(/\s+/g, " ").trim();
+    if (subject) lectureSubjects.set(row.lecture, subject);
   }
   const lectureNumbersInCourse = new Set<number>();
   for (const assignment of assignments) {
     const match = /^Lecture\s+(\d+)\b/i.exec(assignment.title);
     if (match?.[1] !== undefined) lectureNumbersInCourse.add(Number(match[1]));
   }
-  const topicIndexByLecture = new Map<number, number>();
-  const derivedTopics: OcwImportTopic[] = [...lectureTopics.keys()]
-    .filter((lecture) => lectureNumbersInCourse.has(lecture))
-    .sort((a, b) => a - b)
-    .map((lecture, index) => {
-      topicIndexByLecture.set(lecture, index);
-      return { title: topicTitle(lecture, lectureTopics.get(lecture) ?? "") };
-    });
+
+  const groups: number[][] = [];
+  const seenLectures = new Set<number>();
+  let hadBoundary = false;
+  if (calendarRows.length) {
+    let current: number[] = [];
+    for (const row of calendarRows) {
+      if (row.lecture !== null && lectureNumbersInCourse.has(row.lecture)) {
+        if (!seenLectures.has(row.lecture)) {
+          seenLectures.add(row.lecture);
+          current.push(row.lecture);
+        }
+      } else if (closesUnit(row.session)) {
+        hadBoundary = true;
+        if (current.length) {
+          groups.push(current);
+          current = [];
+        }
+      }
+    }
+    if (current.length) groups.push(current);
+  } else {
+    for (const row of readingRows) {
+      if (row.lecture === null || !lectureNumbersInCourse.has(row.lecture)) continue;
+      if (seenLectures.has(row.lecture)) continue;
+      seenLectures.add(row.lecture);
+      groups.push([row.lecture]);
+    }
+  }
+  if (!hadBoundary && groups.length) {
+    const flattened = groups.flat();
+    groups.length = 0;
+    for (let index = 0; index < flattened.length; index += 5) {
+      groups.push(flattened.slice(index, index + 5));
+    }
+  }
+
+  const unitIndexByLecture = new Map<number, number>();
+  const derivedUnits: OcwImportUnit[] = groups.map((group, index) => {
+    for (const lecture of group) unitIndexByLecture.set(lecture, index);
+    const first = group[0];
+    return {
+      title: unitTitle(first !== undefined ? lectureSubjects.get(first) ?? "" : "", group),
+    };
+  });
   for (const assignment of assignments) {
     if (assignment.kind !== "lecture") continue;
     const match = /^Lecture\s+(\d+)\b/i.exec(assignment.title);
     const lecture = match?.[1] !== undefined ? Number(match[1]) : null;
-    if (lecture !== null) assignment.topicIndex = topicIndexByLecture.get(lecture) ?? null;
+    if (lecture !== null) assignment.unitIndex = unitIndexByLecture.get(lecture) ?? null;
   }
 
   // Calendar key dates ("Homework 1 due", "Quiz 1") pull assessments into the
@@ -565,16 +625,16 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
       return key ? [{ assignment, key }] : [];
     });
   if (assessments.length) {
-    for (const row of parseCalendarRows(pageHtml("calendar"))) {
-      const topicIndex = topicIndexByLecture.get(row.lecture);
-      if (topicIndex === undefined) continue;
+    for (const row of parseCalendarRows(calendarHtml)) {
+      const unitIndex = unitIndexByLecture.get(row.lecture);
+      if (unitIndex === undefined) continue;
       for (const rawEntry of row.keyDates) {
         const entry = normalizeAssessmentText(rawEntry);
         if (!entry) continue;
         if (/\bout\b/.test(entry) && !/\bdue\b/.test(entry)) continue;
         for (const { assignment, key } of assessments) {
-          if (assignment.topicIndex !== null) continue;
-          if (entryMentionsAssessment(key, entry)) assignment.topicIndex = topicIndex;
+          if (assignment.unitIndex !== null) continue;
+          if (entryMentionsAssessment(key, entry)) assignment.unitIndex = unitIndex;
         }
       }
     }
@@ -599,7 +659,7 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
   }
 
   return {
-    manifest: { title, description, sourceUrl, thumbnailUrl, topics: derivedTopics, readings, assignments },
+    manifest: { title, description, sourceUrl, thumbnailUrl, units: derivedUnits, readings, assignments },
     warnings,
   };
 }

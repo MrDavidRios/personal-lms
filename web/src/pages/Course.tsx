@@ -6,7 +6,7 @@ import CourseView from "@/components/CourseView";
 import JoinPreview from "@/components/JoinPreview";
 import { useCourse, type CourseState } from "@/hooks/useCourse";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import type { AssignmentDto, CourseDto, ProgressState, Role, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, ProgressState, Role, UnitDto } from "@shared/model";
 
 function pageTitle(state: CourseState): string | null {
   switch (state.status) {
@@ -28,14 +28,14 @@ function pageTitle(state: CourseState): string | null {
 type MemberProps = {
   course: CourseDto;
   assignments: AssignmentDto[];
-  topics: TopicDto[];
+  units: UnitDto[];
   onSaved: () => Promise<void>;
   onSetProgress: (assignmentId: string, state: ProgressState) => void;
 };
 
 // One person can teach a course and take it. The editor keeps unsaved drafts in
 // local state, so it only hands over to the member view while it is clean.
-function CourseMember({ course, assignments, topics, onSaved, onSetProgress }: MemberProps) {
+function CourseMember({ course, assignments, units, onSaved, onSetProgress }: MemberProps) {
   const [view, setView] = useState<Role>(() => (course.roles.includes("teacher") ? "teacher" : "student"));
 
   if (view === "teacher") {
@@ -43,7 +43,7 @@ function CourseMember({ course, assignments, topics, onSaved, onSetProgress }: M
       <CourseEditor
         course={course}
         assignments={assignments}
-        topics={topics}
+        units={units}
         onSaved={onSaved}
         onSwitchView={course.roles.includes("student") ? () => setView("student") : undefined}
       />
@@ -54,7 +54,7 @@ function CourseMember({ course, assignments, topics, onSaved, onSetProgress }: M
     <CourseView
       course={course}
       assignments={assignments}
-      topics={topics}
+      units={units}
       onSwitchView={course.roles.includes("teacher") ? () => setView("teacher") : undefined}
       onSetProgress={onSetProgress}
     />
@@ -92,8 +92,8 @@ export default function CoursePage({ id }: { id: string }) {
       );
     case "member": {
       const assignments = state.assignments.status === "ok" ? state.assignments.data : [];
-      const topics = state.topics.status === "ok" ? state.topics.data : [];
-      const errors = [state.assignments, state.topics].flatMap((section) =>
+      const units = state.units.status === "ok" ? state.units.data : [];
+      const errors = [state.assignments, state.units].flatMap((section) =>
         section.status === "error" ? [section.message] : [],
       );
       return (
@@ -107,7 +107,7 @@ export default function CoursePage({ id }: { id: string }) {
             <CourseMember
               course={state.course}
               assignments={assignments}
-              topics={topics}
+              units={units}
               onSaved={refresh}
               onSetProgress={(assignmentId, nextState) => {
                 void setProgress(assignmentId, nextState);
