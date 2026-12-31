@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/Page";
 import { Button } from "@/components/ui/Button";
@@ -15,7 +15,7 @@ export default function SignInPage() {
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: FormEvent) {
+  async function submit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!username.trim()) return;
     setBusy(true);
@@ -36,7 +36,7 @@ export default function SignInPage() {
           <CardDescription>Pick a username. It's created the first time you use it.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={submit} className="flex flex-col gap-4">
+          <form onSubmit={(e) => { void submit(e); }} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="username">Username</Label>
               <Input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />

@@ -1,13 +1,14 @@
+import { z } from "zod";
 import type { NewAssignment } from "../../src/db/schema";
 import { parseRemindBefore, type ReminderOptions } from "@shared/reminders";
-import { ASSIGNMENT_KINDS } from "@shared/model";
+import { uuidListSchema, uuidSchema } from "@shared/schemas";
 
 export type AssignmentFieldUpdates = Partial<
   Pick<NewAssignment, "title" | "kind" | "description" | "link" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore">
 >;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T|$)/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = uuidSchema;
 
 // Undefined = invalid, null = explicit null, Date = parsed ISO-8601 string.
 export function parseDate(value: unknown): Date | null | undefined {
@@ -20,6 +21,24 @@ export function parseDate(value: unknown): Date | null | undefined {
   return year < 1970 || year > 9999 ? undefined : date;
 }
 
+const dateSchema = z.unknown().transform((value, ctx) => {
+  const date = parseDate(value);
+  if (date === undefined) {
+    ctx.addIssue({ code: "custom", message: "bad date" });
+    return z.NEVER;
+  }
+  return date;
+});
+
+const remindBeforeSchema = z.unknown().transform((value, ctx) => {
+  const parsed = parseRemindBefore(value);
+  if (!parsed) {
+    ctx.addIssue({ code: "custom", message: "bad remindBefore" });
+    return z.NEVER;
+  }
+  return parsed;
+});
+
 // Parses the fields present in body; absent fields are left out of the result.
 export type ParsedAssignmentFields = {
   fields: AssignmentFieldUpdates;
@@ -27,56 +46,65 @@ export type ParsedAssignmentFields = {
   readingIds?: string[];
 };
 
-export function parseFields(body: any): ParsedAssignmentFields | { error: string } {
-  const fields: AssignmentFieldUpdates = {};
-  let topicId: string | null | undefined;
-  let readingIds: string[] | undefined;
+const AssignmentFieldsSchema = z.object({
+  title: z.string().trim().min(1, "bad title").optional(),
+  kind: z.enum(["lecture", "reading", "homework", "project"], { error: "bad kind" }).optional(),
+  description: z.string().nullable().optional(),
+  link: z.string().nullable().optional(),
+  startDate: dateSchema.optional(),
+  dueDate: dateSchema.optional(),
+  remindAtStart: z.boolean({ error: "bad remindAtStart" }).optional(),
+  remindBefore: remindBeforeSchema.optional(),
+  topicId: UUID.nullable().optional(),
+  readingIds: uuidListSchema.optional(),
+});
 
-  if (body?.title !== undefined) {
-    const title = typeof body.title === "string" ? body.title.trim() : "";
-    if (!title) return { error: "bad title" };
-    fields.title = title;
+const ASSIGNMENT_FIELD_KEYS = new Set<string>([
+  "title",
+  "kind",
+  "description",
+  "link",
+  "startDate",
+  "dueDate",
+  "remindAtStart",
+  "remindBefore",
+  "topicId",
+  "readingIds",
+]);
+
+function errorMessage(issues: z.core.$ZodIssue[]): string {
+  const issue = issues[0];
+  if (!issue) return "bad body";
+  const key = typeof issue.path[0] === "string" ? issue.path[0] : "";
+  return key ? `bad ${key}` : "bad body";
+}
+
+export function parseFields(body: unknown): ParsedAssignmentFields | { error: string } {
+  const record = z.record(z.string(), z.unknown()).safeParse(body);
+  if (!record.success) return { fields: {} };
+
+  const input: Record<string, unknown> = {};
+  for (const key of ASSIGNMENT_FIELD_KEYS) {
+    if (record.data[key] !== undefined) input[key] = record.data[key];
   }
-  if (body?.kind !== undefined) {
-    if (!ASSIGNMENT_KINDS.includes(body.kind)) return { error: "bad kind" };
-    fields.kind = body.kind;
-  }
-  for (const key of ["description", "link"] as const) {
-    if (body?.[key] === undefined) continue;
-    if (body[key] !== null && typeof body[key] !== "string") return { error: `bad ${key}` };
-    fields[key] = body[key];
-  }
-  for (const key of ["startDate", "dueDate"] as const) {
-    if (body?.[key] === undefined) continue;
-    const date = parseDate(body[key]);
-    if (date === undefined) return { error: `bad ${key}` };
-    fields[key] = date;
-  }
-  if (body?.remindAtStart !== undefined) {
-    if (typeof body.remindAtStart !== "boolean") return { error: "bad remindAtStart" };
-    fields.remindAtStart = body.remindAtStart;
-  }
-  if (body?.remindBefore !== undefined) {
-    const remindBefore = parseRemindBefore(body.remindBefore);
-    if (!remindBefore) return { error: "bad remindBefore" };
-    fields.remindBefore = remindBefore;
-  }
-  if (body?.topicId !== undefined) {
-    if (body.topicId !== null && (typeof body.topicId !== "string" || !UUID.test(body.topicId))) {
-      return { error: "bad topicId" };
-    }
-    topicId = body.topicId;
-  }
-  if (body?.readingIds !== undefined) {
-    if (
-      !Array.isArray(body.readingIds) ||
-      !body.readingIds.every((id: unknown) => typeof id === "string" && UUID.test(id))
-    ) {
-      return { error: "bad readingIds" };
-    }
-    readingIds = [...new Set(body.readingIds as string[])];
-  }
-  return { fields, topicId, readingIds };
+
+  const parsed = AssignmentFieldsSchema.safeParse(input);
+  if (!parsed.success) return { error: errorMessage(parsed.error.issues) };
+
+  const { topicId, readingIds, ...data } = parsed.data;
+  const fields: AssignmentFieldUpdates = {};
+  if (data.title !== undefined) fields.title = data.title;
+  if (data.kind !== undefined) fields.kind = data.kind;
+  if (data.description !== undefined) fields.description = data.description;
+  if (data.link !== undefined) fields.link = data.link;
+  if (data.startDate !== undefined) fields.startDate = data.startDate;
+  if (data.dueDate !== undefined) fields.dueDate = data.dueDate;
+  if (data.remindAtStart !== undefined) fields.remindAtStart = data.remindAtStart;
+  if (data.remindBefore !== undefined) fields.remindBefore = data.remindBefore;
+  const result: ParsedAssignmentFields = { fields };
+  if (topicId !== undefined) result.topicId = topicId;
+  if (readingIds !== undefined) result.readingIds = readingIds;
+  return result;
 }
 
 export function reminderOptions(
@@ -91,4 +119,9 @@ export function reminderOptions(
   };
 }
 
-export const REMINDER_KEYS = ["startDate", "dueDate", "remindAtStart", "remindBefore"] as const;
+export const REMINDER_KEYS = [
+  "startDate",
+  "dueDate",
+  "remindAtStart",
+  "remindBefore",
+] as const satisfies readonly (keyof AssignmentFieldUpdates)[];

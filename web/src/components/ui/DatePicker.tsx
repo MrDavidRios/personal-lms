@@ -13,7 +13,7 @@ type DatePickerProps = {
   id: string;
   value: Date | undefined;
   onChange: (date: Date) => void;
-  placeholder?: string;
+  placeholder?: string | undefined;
 };
 
 export function DatePicker({ id, value, onChange, placeholder = "Pick a date" }: DatePickerProps) {
@@ -21,6 +21,11 @@ export function DatePicker({ id, value, onChange, placeholder = "Pick a date" }:
   const [today] = useState(() => new Date());
   const [month, setMonth] = useState(() => value ?? today);
   const currentYear = today.getFullYear();
+  const calendarStyle: CSSProperties & Record<`--${string}`, string> = {
+    "--rdp-accent-color": "var(--primary)",
+    "--rdp-accent-background-color": "var(--secondary)",
+    "--rdp-selected-border": "2px solid var(--primary)",
+  };
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
@@ -73,13 +78,7 @@ export function DatePicker({ id, value, onChange, placeholder = "Pick a date" }:
             startMonth={new Date(currentYear - 10, 0)}
             endMonth={new Date(currentYear + 10, 11)}
             showOutsideDays={false}
-            style={
-              {
-                "--rdp-accent-color": "var(--primary)",
-                "--rdp-accent-background-color": "var(--secondary)",
-                "--rdp-selected-border": "2px solid var(--primary)",
-              } as CSSProperties
-            }
+            style={calendarStyle}
             classNames={{
               root: cn(
                 defaultClassNames.root,

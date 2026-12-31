@@ -3,7 +3,7 @@
     "dev": "cd web && bun run dev",
     "build": "cd web && bun run build",
     "preview": "cd web && bun run preview",
-    "lint": "cd web && bun run lint",
+    "lint": "oxlint .",
     "typecheck": "web/node_modules/.bin/tsc --noEmit -p tsconfig.json && cd web && bun run typecheck",
     "test": "bun test",
     "check": "bun run typecheck && bun run lint && bun run test",
@@ -18,12 +18,15 @@
     "dotenv": "^18.0.10",
     "drizzle-orm": "^1.0.0-rc.6",
     "hono": "^4.13.23",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^1.0.0-rc.6",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "tsx": "^4.23.15"
   }
 }

@@ -14,10 +14,10 @@ import {
 	type DeviceToken,
 	type Reminder,
 } from "../../src/db/schema";
-import { Tx } from "../../src";
+import type { Tx } from "../../src";
 import { notificationTitle } from "./notification";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+const pool = new Pool({ connectionString: process.env["DATABASE_URL"], max: 5 });
 attachDatabasePool(pool);
 const db = drizzle({ client: pool });
 

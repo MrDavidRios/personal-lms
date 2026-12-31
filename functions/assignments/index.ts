@@ -3,28 +3,35 @@ import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { resolveUser, isUuid, corsMiddleware } from "../utils";
+import { resolveUser, isUuid, corsMiddleware, asRecord } from "../utils";
 import type { Tx } from "../../src";
 import type { Assignment, NewAssignment } from "../../src/db/schema";
 import {
+    assignmentProgress,
     assignmentReadingLinks,
     assignments,
     courses,
     enrollments,
     topics,
 } from "../../src/db/schema";
-import type { AssignmentDto, Role } from "@shared/model";
+import type { AssignmentDto, ProgressState, Role } from "@shared/model";
+import { progressStateSchema } from "@shared/schemas";
 import { optionsEqual, validateOptions } from "@shared/reminders";
 import { replaceReminders } from "../scheduling";
 import { parseFields, reminderOptions, REMINDER_KEYS } from "./parse-fields";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+const pool = new Pool({ connectionString: process.env["DATABASE_URL"], max: 5 });
 attachDatabasePool(pool);
 const db = drizzle({ client: pool });
 const app = new Hono();
 app.use("*", corsMiddleware());
 
-function toPublic(row: Assignment, topicId: string | null, readingIds: string[]): AssignmentDto {
+function toPublic(
+    row: Assignment,
+    topicId: string | null,
+    readingIds: string[],
+    state: ProgressState | null,
+): AssignmentDto {
     return {
         id: row.id,
         title: row.title,
@@ -37,7 +44,30 @@ function toPublic(row: Assignment, topicId: string | null, readingIds: string[])
         remindBefore: row.remindBefore,
         topicId,
         readingIds,
+        state,
     };
+}
+
+async function progressByAssignment(
+    userInternalId: bigint,
+    ids: bigint[],
+): Promise<Map<bigint, ProgressState>> {
+    const grouped = new Map<bigint, ProgressState>();
+    if (!ids.length) return grouped;
+
+    const rows = await db
+        .select({
+            assignmentInternalId: assignmentProgress.assignmentInternalId,
+            state: assignmentProgress.state,
+        })
+        .from(assignmentProgress)
+        .where(and(
+            eq(assignmentProgress.userInternalId, userInternalId),
+            inArray(assignmentProgress.assignmentInternalId, ids),
+        ));
+
+    for (const row of rows) grouped.set(row.assignmentInternalId, row.state);
+    return grouped;
 }
 
 async function readingIdsByAssignment(ids: bigint[]): Promise<Map<bigint, string[]>> {
@@ -70,12 +100,18 @@ async function topicPublicId(topicInternalId: bigint | null): Promise<string | n
     return row?.id ?? null;
 }
 
-async function toAssignmentDto(row: Assignment): Promise<AssignmentDto> {
-    const [topicId, readings] = await Promise.all([
+async function toAssignmentDto(row: Assignment, userInternalId: bigint): Promise<AssignmentDto> {
+    const [topicId, readings, progress] = await Promise.all([
         topicPublicId(row.topicInternalId),
         readingIdsByAssignment([row.internalId]),
+        progressByAssignment(userInternalId, [row.internalId]),
     ]);
-    return toPublic(row, topicId, readings.get(row.internalId) ?? []);
+    return toPublic(
+        row,
+        topicId,
+        readings.get(row.internalId) ?? [],
+        progress.get(row.internalId) ?? null,
+    );
 }
 
 async function findTopicInternalId(courseInternalId: bigint, topicId: string): Promise<bigint | null> {
@@ -172,14 +208,19 @@ app.get("/courses/:courseId/assignments", async (c) => {
         .from(assignments)
         .leftJoin(topics, eq(topics.internalId, assignments.topicInternalId))
         .where(eq(assignments.courseInternalId, course.internalId))
-        .orderBy(asc(assignments.dueDate), asc(assignments.title));
-    const readingIds = await readingIdsByAssignment(rows.map((row) => row.assignment.internalId));
+        .orderBy(asc(assignments.dueDate), asc(assignments.position), asc(assignments.title));
+    const internalIds = rows.map((row) => row.assignment.internalId);
+    const [readingIds, progress] = await Promise.all([
+        readingIdsByAssignment(internalIds),
+        progressByAssignment(userInternalId, internalIds),
+    ]);
     return c.json({
         assignments: rows.map((row) =>
             toPublic(
                 row.assignment,
                 row.topicId,
                 readingIds.get(row.assignment.internalId) ?? [],
+                progress.get(row.assignment.internalId) ?? null,
             )),
     });
 });
@@ -189,9 +230,9 @@ app.post("/courses/:courseId/assignments", async (c) => {
     const courseId = c.req.param("courseId");
     if (!isUuid(courseId)) return c.json({ error: "bad id" }, 400);
 
-    const body = await c.req.json().catch(() => null);
+    const body = asRecord(await c.req.json().catch(() => null));
 
-    const userInternalId = await resolveUser(db, body?.username);
+    const userInternalId = await resolveUser(db, body["username"]);
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
     const course = await loadCourseForUser(userInternalId, courseId);
@@ -201,17 +242,28 @@ app.post("/courses/:courseId/assignments", async (c) => {
     const parsed = parseFields(body);
     if ("error" in parsed) return c.json({ error: parsed.error }, 400);
     const { fields, topicId, readingIds = [] } = parsed;
-    if (!fields.title) return c.json({ error: "bad title" }, 400);
-    if (!fields.kind) return c.json({ error: "bad kind" }, 400);
-    if (fields.kind === "reading" && readingIds.length) {
-        return c.json({ error: "readings cannot link to readings" }, 400);
+    const title = fields.title;
+    const kind = fields.kind;
+    if (title === undefined) return c.json({ error: "bad title" }, 400);
+    if (kind === undefined) return c.json({ error: "bad kind" }, 400);
+    if (kind === "reading" && readingIds.length) {
+        return c.json({ error: "readings cannot link readings" }, 400);
     }
 
     let topicInternalId: bigint | null = null;
-    if (topicId) {
+    if (topicId && kind !== "reading") {
         const found = await findTopicInternalId(course.internalId, topicId);
         if (found === null) return c.json({ error: "bad topicId" }, 400);
         topicInternalId = found;
+    }
+
+    // Readings are informational children: they have no schedule, reminders,
+    // progress of their own, or topic.
+    if (kind === "reading") {
+        fields.startDate = null;
+        fields.dueDate = null;
+        fields.remindAtStart = false;
+        fields.remindBefore = [];
     }
 
     const readingInternalIds = await resolveReadingInternalIds(course.internalId, null, readingIds);
@@ -229,20 +281,21 @@ app.post("/courses/:courseId/assignments", async (c) => {
             .insert(assignments)
             .values({
                 ...fields,
-                title: fields.title!,
-                kind: fields.kind!,
+                title,
+                kind,
                 courseInternalId: course.internalId,
                 topicInternalId,
                 remindAtStart: options.remindAtStart,
                 remindBefore: options.remindBefore,
             })
             .returning();
+        if (!assignment) throw new Error("assignment insert returned no row");
         await replaceReadingLinks(tx, assignment.internalId, readingInternalIds);
         await replaceReminders(tx, assignment, new Date());
         return assignment;
     });
 
-    return c.json(await toAssignmentDto(created), 201);
+    return c.json(await toAssignmentDto(created, userInternalId), 201);
 });
 
 // Get one assignment
@@ -256,7 +309,7 @@ app.get("/assignments/:id", async (c) => {
     const found = await loadAssignmentForUser(userInternalId, id);
     if (!found) return c.json({ error: "not found" }, 404);
 
-    return c.json(await toAssignmentDto(found.assignment));
+    return c.json(await toAssignmentDto(found.assignment, userInternalId));
 });
 
 // Edit an assignment (teacher only). Partial update; reminders are rescheduled
@@ -265,9 +318,9 @@ app.patch("/assignments/:id", async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return c.json({ error: "bad id" }, 400);
 
-    const body = await c.req.json().catch(() => null);
+    const body = asRecord(await c.req.json().catch(() => null));
 
-    const userInternalId = await resolveUser(db, body?.username);
+    const userInternalId = await resolveUser(db, body["username"]);
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
     const found = await loadAssignmentForUser(userInternalId, id);
@@ -279,11 +332,17 @@ app.patch("/assignments/:id", async (c) => {
     const { fields, topicId, readingIds } = parsed;
     const nextKind = fields.kind ?? found.assignment.kind;
     if (readingIds?.length && nextKind === "reading") {
-        return c.json({ error: "readings cannot link to readings" }, 400);
+        return c.json({ error: "readings cannot link readings" }, 400);
     }
 
     const dbFields: Partial<NewAssignment> = { ...fields };
-    if (topicId !== undefined) {
+    if (nextKind === "reading") {
+        dbFields.topicInternalId = null;
+        dbFields.startDate = null;
+        dbFields.dueDate = null;
+        dbFields.remindAtStart = false;
+        dbFields.remindBefore = [];
+    } else if (topicId !== undefined) {
         if (topicId === null) {
             dbFields.topicInternalId = null;
         } else {
@@ -308,7 +367,14 @@ app.patch("/assignments/:id", async (c) => {
 
     // Validate the merged result, and reschedule only if something really changed.
     let touchesReminders = false;
-    if (REMINDER_KEYS.some((k) => fields[k] !== undefined)) {
+    if (nextKind === "reading") {
+        touchesReminders =
+            REMINDER_KEYS.some((k) => fields[k] !== undefined) ||
+            found.assignment.startDate !== null ||
+            found.assignment.dueDate !== null ||
+            found.assignment.remindAtStart ||
+            found.assignment.remindBefore.length > 0;
+    } else if (REMINDER_KEYS.some((k) => fields[k] !== undefined)) {
         const merged = reminderOptions(fields, found.assignment);
         const invalid = validateOptions(merged);
         if (invalid) return c.json({ error: invalid }, 400);
@@ -323,6 +389,7 @@ app.patch("/assignments/:id", async (c) => {
                 .where(eq(assignments.internalId, found.assignment.internalId))
                 .returning()
             : [found.assignment];
+        if (!assignment) throw new Error("assignment update returned no row");
 
         if (readingInternalIds !== undefined) {
             await replaceReadingLinks(tx, assignment.internalId, readingInternalIds);
@@ -333,7 +400,41 @@ app.patch("/assignments/:id", async (c) => {
         return assignment;
     });
 
-    return c.json(await toAssignmentDto(updated));
+    return c.json(await toAssignmentDto(updated, userInternalId));
+});
+
+// Set the caller's own progress on an assignment. Any active member can track,
+// teacher or student, and re-marking is an upsert on the per-user row.
+app.put("/assignments/:id/progress", async (c) => {
+    const id = c.req.param("id");
+    if (!isUuid(id)) return c.json({ error: "bad id" }, 400);
+
+    const body = asRecord(await c.req.json().catch(() => null));
+
+    const userInternalId = await resolveUser(db, body["username"]);
+    if (!userInternalId) return c.json({ error: "unknown user" }, 404);
+
+    const parsedState = progressStateSchema.safeParse(body["state"]);
+    if (!parsedState.success) return c.json({ error: "bad state" }, 400);
+    const state: ProgressState = parsedState.data;
+
+    const found = await loadAssignmentForUser(userInternalId, id);
+    if (!found) return c.json({ error: "not found" }, 404);
+    if (found.assignment.kind === "reading") {
+        return c.json({ error: "reading progress follows its parent" }, 400);
+    }
+
+    const [row] = await db
+        .insert(assignmentProgress)
+        .values({ userInternalId, assignmentInternalId: found.assignment.internalId, state })
+        .onConflictDoUpdate({
+            target: [assignmentProgress.userInternalId, assignmentProgress.assignmentInternalId],
+            set: { state },
+        })
+        .returning({ state: assignmentProgress.state });
+    if (!row) throw new Error("progress upsert returned no row");
+
+    return c.json({ id, state: row.state });
 });
 
 // Remove an assignment (teacher only). Reminders cascade.

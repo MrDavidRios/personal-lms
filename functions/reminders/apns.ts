@@ -1,5 +1,6 @@
 import { connect, constants as h2, type ClientHttp2Session } from "node:http2";
 import { createPrivateKey, createSign } from "node:crypto";
+import { z } from "zod";
 import type { APNsEnvironment } from "../../src/db/schema";
 
 export type PushResult =
@@ -63,7 +64,7 @@ function providerToken(): string {
 }
 
 export class APNsClient {
-	private sessions = new Map<APNsEnvironment, ClientHttp2Session>();
+	private readonly sessions = new Map<APNsEnvironment, ClientHttp2Session>();
 	private readonly topic = requiredEnv("APNS_BUNDLE_ID");
 
 	private session(environment: APNsEnvironment): ClientHttp2Session {
@@ -109,16 +110,23 @@ export class APNsClient {
 				status = Number(headers[h2.HTTP2_HEADER_STATUS]);
 			});
 			req.setEncoding("utf8");
-			req.on("data", (chunk) => (responseBody += chunk));
+			req.on("data", (chunk: Buffer | string) => {
+				responseBody += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+			});
 			req.on("end", () => {
-				if (status === 200) return resolve({ ok: true });
+				if (status === 200) {
+					resolve({ ok: true });
+					return;
+				}
 				let reason: string | undefined;
 				try {
-					reason = JSON.parse(responseBody).reason;
+					const parsed: unknown = JSON.parse(responseBody);
+					const result = z.object({ reason: z.string() }).safeParse(parsed);
+					if (result.success) reason = result.data.reason;
 				} catch {
 					// APNs sometimes returns an empty body; keep the status only.
 				}
-				resolve({ ok: false, status, reason });
+				resolve(reason === undefined ? { ok: false, status } : { ok: false, status, reason });
 			});
 			req.on("error", (err) =>
 				resolve({ ok: false, status: 0, reason: err.message }),

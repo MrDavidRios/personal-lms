@@ -16,7 +16,7 @@ type DateTimePickerProps = {
   onChange: (value: string) => void;
   /** Time applied when a date is first picked, before any time has been chosen. */
   defaultTime?: string;
-  placeholder?: string;
+  placeholder?: string | undefined;
 };
 
 /**
@@ -34,7 +34,7 @@ export function DateTimePicker({
   const time = selectedDate ? format(selectedDate, "HH:mm") : defaultTime;
 
   function apply(date: Date, nextTime: string) {
-    const [hours, minutes] = nextTime.split(":").map(Number);
+    const [hours = 0, minutes = 0] = nextTime.split(":").map(Number);
     const next = new Date(date);
     next.setHours(hours, minutes, 0, 0);
     onChange(format(next, INPUT_FORMAT));

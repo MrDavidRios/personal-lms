@@ -11,7 +11,7 @@ describe("parseFields", () => {
   });
 
   test("passes an explicit null topic through", () => {
-    expect(parseFields({ topicId: null })).toEqual({ fields: {}, topicId: null, readingIds: undefined });
+    expect(parseFields({ topicId: null })).toEqual({ fields: {}, topicId: null });
   });
 
   test("rejects malformed topic and reading ids", () => {

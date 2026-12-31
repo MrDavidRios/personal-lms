@@ -1,4 +1,5 @@
-import { REMINDER_BEFORE_VALUES, type ReminderBefore } from "./model";
+import { reminderBeforeListSchema } from "./schemas";
+import type { ReminderBefore } from "./model";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -18,10 +19,8 @@ export type ReminderOptions = {
 
 // Undefined means the value is not an array of known offsets. Duplicates collapse.
 export function parseRemindBefore(value: unknown): ReminderBefore[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const known: readonly string[] = REMINDER_BEFORE_VALUES;
-  if (!value.every((v) => typeof v === "string" && known.includes(v))) return undefined;
-  return [...new Set(value as ReminderBefore[])];
+  const parsed = reminderBeforeListSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
 export function validateOptions(o: ReminderOptions): string | null {

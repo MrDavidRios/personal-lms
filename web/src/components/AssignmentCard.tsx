@@ -1,4 +1,4 @@
-import { ChevronDown, MoreHorizontal, Trash2 } from "lucide-react";
+import { ChevronDown, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
 import { memo } from "react";
 import { format } from "date-fns";
 import { DropdownMenu } from "radix-ui";
@@ -12,21 +12,26 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { MenuPicker } from "@/components/ui/MenuPicker";
 import { Textarea } from "@/components/ui/Textarea";
+import { ReadingEditor } from "@/components/ReadingEditor";
 import { REMINDER_OPTIONS, type Draft, type DraftStatus, type TopicDraft } from "@/lib/drafts";
 import type { ReminderBefore } from "@shared/model";
 type Props = {
   draft: Draft;
   topics: TopicDraft[];
-  readings: { id: string; title: string }[];
-  open?: boolean;
-  status?: DraftStatus;
+  /** Every reading draft in the course, shared between its parent items. */
+  readings: Draft[];
+  open?: boolean | undefined;
+  status?: DraftStatus | undefined;
   /** Whether the editor is in bulk-selection mode. */
-  selecting?: boolean;
-  selected?: boolean;
-  onSelect?: (key: string, selected: boolean, range: boolean) => void;
-  onOpenChange?: (key: string, open: boolean) => void;
+  selecting?: boolean | undefined;
+  selected?: boolean | undefined;
+  onSelect?: ((key: string, selected: boolean, range: boolean) => void) | undefined;
+  onOpenChange?: ((key: string, open: boolean) => void) | undefined;
   onChange: (key: string, draft: Draft) => void;
   onRemove: (key: string) => void;
+  onAddReading?: ((parentKey: string) => void) | undefined;
+  onLinkReading?: ((parentKey: string, readingKey: string) => void) | undefined;
+  onUnlinkReading?: ((parentKey: string, readingKey: string) => void) | undefined;
 };
 
 const STATUS_LABELS: Record<DraftStatus, string> = {
@@ -40,9 +45,17 @@ const STATUS_HINTS: Record<DraftStatus, string> = {
 };
 
 const TITLE_LABELS: Record<Draft["kind"], string> = {
+  lecture: "Lecture title",
   reading: "Reading title",
   homework: "Assignment title",
   project: "Project title",
+};
+
+const UNTITLED: Record<Draft["kind"], string> = {
+  lecture: "Untitled lecture",
+  reading: "Untitled reading",
+  homework: "Untitled assignment",
+  project: "Untitled project",
 };
 
 // Compact due line for the collapsed header, e.g. "Due 11/29/26 at 11:00 AM".
@@ -65,11 +78,18 @@ function AssignmentCard({
   onOpenChange,
   onChange,
   onRemove,
+  onAddReading,
+  onLinkReading,
+  onUnlinkReading,
 }: Props) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange(draft.key, { ...draft, [key]: value });
   const idFor = (name: string) => `${draft.key}-${name}`;
-  const untitled =
-    draft.kind === "reading" ? "Untitled reading" : draft.kind === "project" ? "Untitled project" : "Untitled assignment";
+  const untitled = UNTITLED[draft.kind];
+  const readingsByKey = new Map(readings.map((reading) => [reading.key, reading]));
+  const linkedReadings = draft.readingIds
+    .map((ref) => readingsByKey.get(ref))
+    .filter((reading): reading is Draft => Boolean(reading));
+  const linkableReadings = readings.filter((reading) => !draft.readingIds.includes(reading.key));
   // Only the collapsed header needs it; the open card already shows the pickers.
   // CourseEditor always controls `open`, so `false` is the reliable collapsed state.
   const collapsedDue = open === false ? dueLabel(draft.dueDate) : null;
@@ -84,13 +104,6 @@ function AssignmentCard({
 
   function toggleBefore(value: ReminderBefore, on: boolean) {
     set("remindBefore", on ? [...draft.remindBefore, value] : draft.remindBefore.filter((v) => v !== value));
-  }
-
-  function toggleReading(id: string, on: boolean) {
-    set(
-      "readingIds",
-      on ? [...new Set([...draft.readingIds, id])] : draft.readingIds.filter((readingId) => readingId !== id),
-    );
   }
 
   return (
@@ -212,29 +225,71 @@ function AssignmentCard({
           </div>
         </section>
 
-        {draft.kind !== "reading" && (
-          <fieldset className="rounded-xl border bg-muted/40 p-3">
-            <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Readings</legend>
-            {readings.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Add and save a reading first.</p>
+        <fieldset className="rounded-xl border bg-muted/40 p-3">
+          <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Readings</legend>
+          <div className="flex flex-col gap-3">
+            {linkedReadings.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No readings yet. Add one here or link an existing reading to share it.
+              </p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {readings.map((reading) => (
-                  <div key={reading.id} className="flex items-center gap-2">
-                    <Checkbox
-                      id={idFor(`reading-${reading.id}`)}
-                      checked={draft.readingIds.includes(reading.id)}
-                      onCheckedChange={(checked) => toggleReading(reading.id, checked === true)}
-                    />
-                    <Label htmlFor={idFor(`reading-${reading.id}`)} className="font-normal">
-                      {reading.title}
-                    </Label>
-                  </div>
-                ))}
-              </div>
+              linkedReadings.map((reading) => (
+                <ReadingEditor
+                  key={reading.key}
+                  reading={reading}
+                  autoFocus={!reading.id && !reading.title}
+                  onChange={onChange}
+                  action={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => onUnlinkReading?.(draft.key, reading.key)}
+                      aria-label={`Unlink ${reading.title.trim() || "untitled reading"} from this item`}
+                      title="Unlink from this item"
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  }
+                />
+              ))
             )}
-          </fieldset>
-        )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => onAddReading?.(draft.key)}>
+                <Plus aria-hidden="true" /> New reading
+              </Button>
+              {linkableReadings.length > 0 && (
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <Button type="button" variant="outline" size="sm">
+                      <Link2 aria-hidden="true" /> Link existing <ChevronDown aria-hidden="true" />
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      align="start"
+                      sideOffset={4}
+                      className="z-50 max-h-72 w-60 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+                    >
+                      <DropdownMenu.Label className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                        Share an existing reading
+                      </DropdownMenu.Label>
+                      {linkableReadings.map((reading) => (
+                        <DropdownMenu.Item
+                          key={reading.key}
+                          onSelect={() => onLinkReading?.(draft.key, reading.key)}
+                          className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap outline-none select-none focus:bg-accent focus:text-accent-foreground"
+                        >
+                          <span className="truncate">{reading.title.trim() || "Untitled reading"}</span>
+                        </DropdownMenu.Item>
+                      ))}
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              )}
+            </div>
+          </div>
+        </fieldset>
 
         <section className="flex flex-col gap-4">
           <div className="flex flex-wrap gap-x-6 gap-y-4">

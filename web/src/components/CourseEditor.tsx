@@ -1,12 +1,12 @@
 import {
   ArrowLeft,
-  BookOpen,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
   ClipboardList,
   Eye,
   FolderKanban,
+  PlayCircle,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -16,7 +16,9 @@ import { Link } from "react-router";
 import AssignmentCard from "@/components/AssignmentCard";
 import CourseSharing from "@/components/CourseSharing";
 import CourseTopics from "@/components/CourseTopics";
+import DeleteCourse from "@/components/DeleteCourse";
 import { EditorSettingsCard } from "@/components/EditorSettingsCard";
+import { ReadingEditor } from "@/components/ReadingEditor";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
@@ -25,14 +27,15 @@ import { useCourseEditor } from "@/hooks/useCourseEditor";
 import { applySelection } from "@/lib/selection";
 import type { Draft } from "@/lib/drafts";
 import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
+import { assignmentKindSchema } from "@shared/schemas";
 
 const TABS = [
   {
-    kind: "reading",
-    label: "Readings",
-    icon: BookOpen,
-    addLabel: "Add reading",
-    empty: "Add a reading with optional dates and student reminders.",
+    kind: "lecture",
+    label: "Lectures",
+    icon: PlayCircle,
+    addLabel: "Add lecture",
+    empty: "Add a lecture with optional dates and student reminders.",
   },
   {
     kind: "homework",
@@ -59,7 +62,7 @@ type Props = {
   topics: TopicDto[];
   onSaved: () => Promise<void>;
   /** Offered only to a person who also holds the student role in this course. */
-  onSwitchView?: () => void;
+  onSwitchView?: (() => void) | undefined;
 };
 
 // Teacher view. State and persistence are handled by useCourseEditor.
@@ -70,17 +73,13 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
   );
   const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.kind === activeKind));
 
-  const readingKey = editor.drafts
-    .filter((draft) => draft.kind === "reading" && draft.id)
-    .map((draft) => `${draft.id}:${draft.title}`)
-    .join("|");
-  const savedReadings = useMemo(
-    () =>
-      editor.drafts
-        .filter((draft) => draft.kind === "reading" && draft.id)
-        .map((draft) => ({ id: draft.id!, title: draft.title.trim() || "Untitled reading" })),
-    [readingKey],
+  const readings = editor.drafts.filter((draft) => draft.kind === "reading");
+  const linkedReadingKeys = new Set(
+    editor.drafts
+      .filter((draft) => draft.kind !== "reading")
+      .flatMap((draft) => draft.readingIds),
   );
+  const unlinkedReadings = readings.filter((reading) => !linkedReadingKeys.has(reading.key));
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const isOpen = (key: string) => !collapsed.has(key);
@@ -241,7 +240,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               key={draft.key}
               draft={draft}
               topics={editor.topicDrafts}
-              readings={savedReadings}
+              readings={readings}
               open={isOpen(draft.key)}
               status={editor.draftStatusByKey.get(draft.key)}
               selecting={selecting}
@@ -250,6 +249,9 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               onOpenChange={setDraftOpen}
               onChange={editor.updateDraft}
               onRemove={editor.removeDraft}
+              onAddReading={editor.addReadingTo}
+              onLinkReading={editor.linkReading}
+              onUnlinkReading={editor.unlinkReading}
             />
           ))}
         </div>
@@ -309,10 +311,38 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                     <Label htmlFor="description">Description</Label>
                     <Textarea
                       id="description"
+                      className="max-h-[180px] resize-none overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                       value={editor.description}
                       onChange={(e) => editor.setDescription(e.target.value)}
                     />
                   </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="thumbnail-url">Thumbnail URL</Label>
+                    <Input
+                      id="thumbnail-url"
+                      type="url"
+                      placeholder="https://…"
+                      value={editor.thumbnailUrl}
+                      onChange={(e) => editor.setThumbnailUrl(e.target.value)}
+                    />
+                    {editor.thumbnailUrl.trim() && (
+                      <img
+                        src={editor.thumbnailUrl.trim()}
+                        alt=""
+                        className="aspect-video w-full rounded-lg object-cover ring-1 ring-foreground/10"
+                      />
+                    )}
+                  </div>
+                  {course.sourceUrl && (
+                    <a
+                      href={course.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm text-muted-foreground underline"
+                    >
+                      View on MIT OpenCourseWare
+                    </a>
+                  )}
                 </div>
               </EditorSettingsCard>
 
@@ -324,6 +354,8 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               />
 
               <CourseSharing courseId={course.id} roles={course.roles} onChanged={onSaved} />
+
+              <DeleteCourse courseId={course.id} title={editor.title} />
             </aside>
 
             <section aria-labelledby="assignments-heading" className="flex w-full min-w-0 flex-col gap-4">
@@ -334,7 +366,8 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               <Tabs.Root
                 value={activeKind}
                 onValueChange={(value) => {
-                  setActiveKind(value as AssignmentKind);
+                  const parsed = assignmentKindSchema.safeParse(value);
+                  if (parsed.success) setActiveKind(parsed.data);
                   clearSelection();
                 }}
               >
@@ -420,6 +453,38 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                   );
                 })}
               </Tabs.Root>
+
+              {unlinkedReadings.length > 0 && (
+                <section aria-labelledby="unlinked-readings-heading" className="flex flex-col gap-2">
+                  <div>
+                    <h3 id="unlinked-readings-heading" className="text-sm font-medium text-muted-foreground">
+                      Unlinked readings
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Not attached to a lecture or assignment yet. Link them from a parent item, or remove them.
+                    </p>
+                  </div>
+                  {unlinkedReadings.map((reading) => (
+                    <ReadingEditor
+                      key={reading.key}
+                      reading={reading}
+                      onChange={editor.updateDraft}
+                      action={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => editor.removeDraft(reading.key)}
+                          aria-label={`Remove ${reading.title.trim() || "untitled reading"}`}
+                          title="Remove reading"
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      }
+                    />
+                  ))}
+                </section>
+              )}
             </section>
           </div>
         </div>
@@ -502,7 +567,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                 Discard
               </Button>
             )}
-            <Button onClick={editor.save} disabled={!editor.dirty || editor.saving}>
+            <Button onClick={() => { void editor.save(); }} disabled={!editor.dirty || editor.saving}>
               {editor.saving ? "Saving…" : "Save changes"}
             </Button>
           </div>

@@ -27,6 +27,7 @@ const saved: AssignmentDto = {
   remindBefore: ["24h"],
   topicId: null,
   readingIds: [],
+  state: null,
 };
 
 const savedTopic: TopicDto = { id: "t1", title: "Fractions", position: 0 };
@@ -40,8 +41,15 @@ describe("newDraft", () => {
   });
 
   test("uses the kind of the active tab", () => {
-    expect(newDraft("reading").kind).toBe("reading");
+    expect(newDraft("lecture").kind).toBe("lecture");
     expect(newDraft("project").kind).toBe("project");
+  });
+
+  test("starts a reading as an unscheduled child", () => {
+    const d = newDraft("reading", "t1");
+    expect(d.kind).toBe("reading");
+    expect(d.topicKey).toBeNull();
+    expect(d.remindBefore).toEqual([]);
   });
 
   test("starts uncategorized with no linked readings", () => {
@@ -67,9 +75,21 @@ describe("toFields", () => {
     expect(f.readingIds).toEqual(["r1", "r2"]);
   });
 
-  test("readings never link to other readings", () => {
-    const d = { ...toDraft(saved), readingIds: ["r1"] };
-    expect(toFields(d).readingIds).toEqual([]);
+  test("lectures can link readings and resolve draft keys to ids", () => {
+    const d = { ...toDraft(saved), kind: "lecture" as const, readingIds: ["draft-key", "saved-id"] };
+    const f = toFields(d, null, (ref) => (ref === "draft-key" ? "created-id" : ref));
+    expect(f.readingIds).toEqual(["created-id", "saved-id"]);
+  });
+
+  test("readings never link to other readings and have no schedule or topic", () => {
+    const d = { ...toDraft(saved), topicKey: "t1", readingIds: ["r1"] };
+    const f = toFields(d);
+    expect(f.readingIds).toEqual([]);
+    expect(f.topicId).toBeNull();
+    expect(f.startDate).toBeNull();
+    expect(f.dueDate).toBeNull();
+    expect(f.remindAtStart).toBe(false);
+    expect(f.remindBefore).toEqual([]);
   });
 
   test("drops reminders that need a date the draft does not have", () => {
@@ -144,14 +164,14 @@ describe("applyTopic", () => {
     const next = applyTopic([savedDraft, fresh], new Set([fresh.key]), "t2");
 
     expect(next[0]).toBe(savedDraft);
-    expect(next[1].topicKey).toBe("t2");
+    expect(next[1]?.topicKey).toBe("t2");
     // The original list is not mutated.
     expect(fresh.topicKey).toBe("t1");
   });
 
   test("null moves a selection back to no topic", () => {
     const fresh = { ...newDraft(), topicKey: "t1" };
-    expect(applyTopic([fresh], new Set([fresh.key]), null)[0].topicKey).toBeNull();
+    expect(applyTopic([fresh], new Set([fresh.key]), null)[0]?.topicKey).toBeNull();
   });
 });
 
@@ -172,7 +192,7 @@ describe("removeDrafts", () => {
     );
 
     expect(next.map((draft) => draft.id)).toEqual(["r2", "a2"]);
-    expect(next[1].readingIds).toEqual(["r2"]);
+    expect(next[1]?.readingIds).toEqual(["r2"]);
   });
 
   test("removing several readings clears every removed link at once", () => {
@@ -183,7 +203,7 @@ describe("removeDrafts", () => {
     );
 
     expect(next).toHaveLength(1);
-    expect(next[0].readingIds).toEqual([]);
+    expect(next[0]?.readingIds).toEqual([]);
   });
 
   test("an unsaved draft can be removed by key", () => {

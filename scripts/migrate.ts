@@ -19,7 +19,7 @@ import path from "node:path";
 import { Pool, type PoolClient } from "pg";
 
 const DIR = path.resolve(import.meta.dirname, "../src/db/migrations");
-const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
+const url = process.env["DATABASE_URL_UNPOOLED"] ?? process.env["DATABASE_URL"];
 if (!url) {
     console.error("DATABASE_URL (or DATABASE_URL_UNPOOLED) is not set");
     process.exit(1);
@@ -76,7 +76,7 @@ try {
             ran++;
         } catch (err) {
             await db.query("ROLLBACK").catch(() => { });
-            throw new Error(`${file} failed: ${(err as Error).message}`, { cause: err });
+            throw new Error(`${file} failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
         }
     }
 

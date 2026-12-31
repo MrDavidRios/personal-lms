@@ -1,5 +1,5 @@
 import { Copy, UserPlus } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { toast } from "sonner";
 import { EditorSettingsCard } from "@/components/EditorSettingsCard";
 import { Button } from "@/components/ui/Button";
@@ -35,7 +35,7 @@ export default function CourseSharing({
     }
   }
 
-  async function addStudent(e: FormEvent) {
+  async function addStudent(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const name = student.trim();
     if (!name) return;
@@ -79,7 +79,7 @@ export default function CourseSharing({
               onFocus={(e) => e.currentTarget.select()}
               className="min-w-0"
             />
-            <Button type="button" variant="outline" size="icon" onClick={copyLink} aria-label="Copy invite link">
+            <Button type="button" variant="outline" size="icon" onClick={() => { void copyLink(); }} aria-label="Copy invite link">
               <Copy />
             </Button>
           </div>
@@ -92,7 +92,7 @@ export default function CourseSharing({
               Use the username of someone who has signed in before.
             </p>
           </div>
-          <form onSubmit={addStudent} className="flex gap-2">
+          <form onSubmit={(e) => { void addStudent(e); }} className="flex gap-2">
             <Input
               id="student-username"
               value={student}
@@ -125,7 +125,7 @@ export default function CourseSharing({
                 variant="outline"
                 size="sm"
                 className="shrink-0"
-                onClick={joinAsStudent}
+                onClick={() => { void joinAsStudent(); }}
                 disabled={joining}
               >
                 Join as a student
