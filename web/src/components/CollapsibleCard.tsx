@@ -109,7 +109,7 @@ export function CollapsibleCard({
                 chevron sits from the card edge. Only the field takes clicks;
                 its padding falls through to the bar. */}
             <div className="pointer-events-none relative -ml-1 flex min-w-0 items-center py-2">{titleField}</div>
-            <div className="pointer-events-none flex min-w-0 flex-1 items-center gap-2 py-2">{meta}</div>
+            <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 py-2">{meta}</div>
           </div>
         )}
         {/* Positioned so it paints over the bar control, without out-stacking
