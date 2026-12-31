@@ -1,8 +1,6 @@
 import {
   ArrowLeft,
   ChevronDown,
-  ChevronsDownUp,
-  ChevronsUpDown,
   ClipboardList,
   Eye,
   EyeOff,
@@ -15,7 +13,7 @@ import {
 import { DropdownMenu, Tabs } from "radix-ui";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
-import AssignmentCard from "@/components/AssignmentCard";
+import AssignmentList from "@/components/AssignmentList";
 import CourseSharing from "@/components/CourseSharing";
 import CourseUnits from "@/components/CourseUnits";
 import DeleteCourse from "@/components/DeleteCourse";
@@ -26,9 +24,9 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { useCourseEditor } from "@/hooks/useCourseEditor";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { unitLabel } from "@/lib/units";
 import { IDLE_SELECTION, selectedKeys, selectionReducer } from "@/lib/selection";
-import type { Draft } from "@/lib/drafts";
 import type { AssignmentDto, AssignmentKind, CourseDto, UnitDto } from "@shared/model";
 import { assignmentKindSchema } from "@shared/schemas";
 
@@ -63,6 +61,8 @@ const TABS = [
   },
 ] as const;
 
+const DESKTOP_QUERY = "(min-width: 1024px)";
+
 const MENU_ITEM =
   "flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm whitespace-nowrap outline-none select-none focus:bg-accent focus:text-accent-foreground";
 
@@ -82,6 +82,19 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
   );
   const activeIndex = Math.max(0, TABS.findIndex((tab) => tab.kind === activeKind));
+
+  // Below lg the whole page scrolls; from lg up the assignment section is its
+  // own scrollport. The virtualized list follows whichever one is active.
+  // Tracked as state (via ref callbacks) rather than refs: the list's layout
+  // effect runs before this component's section ref is attached on mount, and
+  // the virtualizer must re-attach once the scroll element actually exists.
+  const [pageScrollEl, setPageScrollEl] = useState<HTMLDivElement | null>(null);
+  const [sectionScrollEl, setSectionScrollEl] = useState<HTMLElement | null>(null);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const getScrollElement = useCallback(
+    () => (desktop ? sectionScrollEl : pageScrollEl),
+    [desktop, sectionScrollEl, pageScrollEl],
+  );
 
   const readings = editor.drafts.filter((draft) => draft.kind === "reading");
   const lectures = editor.drafts.filter((draft) => draft.kind === "lecture");
@@ -198,67 +211,6 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
   const draftKeys = useMemo(() => new Set(editor.drafts.map((draft) => draft.key)), [editor.drafts]);
   const activeSelection = useMemo(() => selectedKeys(selection, draftKeys), [selection, draftKeys]);
 
-  function renderGroup(id: string, title: string | null, groupDrafts: Draft[]) {
-    const allCollapsed = groupDrafts.every((draft) => !isOpen(draft.key));
-    const allSelected = groupDrafts.every((draft) => activeSelection.has(draft.key));
-    const toggleLabel = allCollapsed ? "Expand all" : "Collapse all";
-    const groupKeys = groupDrafts.map((draft) => draft.key);
-    const groupTitle = title ?? "uncategorized";
-    return (
-      <section key={id} className="flex flex-col">
-        <div className="sticky top-0 z-10 -mx-4 flex min-h-9 items-center justify-between gap-2 bg-background px-4 pt-1 pb-1 sm:-mx-6 sm:px-6 lg:-mx-6 lg:px-6">
-          {title && <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>}
-          <div className="ml-auto flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              aria-label={`${selecting && allSelected ? "Deselect" : "Select"} all ${groupTitle}`}
-              onClick={() =>
-                selecting ? toggleGroup(groupKeys, !allSelected) : selectGroup(groupKeys)
-              }
-            >
-              {selecting && allSelected ? "Deselect all" : "Select all"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground active:translate-y-0! active:bg-border"
-              onClick={() => setAllOpen(groupKeys, allCollapsed)}
-              aria-label={toggleLabel}
-              title={toggleLabel}
-            >
-              {allCollapsed ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" />}
-            </Button>
-          </div>
-        </div>
-        <div className="mt-2 flex flex-col gap-2 pb-4">
-          {groupDrafts.map((draft) => (
-            <AssignmentCard
-              key={draft.key}
-              draft={draft}
-              units={editor.unitDrafts}
-              readings={readings}
-              getReadings={getReadings}
-              lectures={draft.kind === "exam" ? lectures : undefined}
-              open={isOpen(draft.key)}
-              status={editor.draftStatusByKey.get(draft.key)}
-              selecting={selecting}
-              selected={activeSelection.has(draft.key)}
-              onSelect={selectDraft}
-              onOpenChange={setDraftOpen}
-              onChange={editor.updateDraft}
-              onRemove={editor.removeDraft}
-              onAddReading={editor.addReadingTo}
-              onLinkReading={editor.linkReading}
-              onUnlinkReading={editor.unlinkReading}
-            />
-          ))}
-        </div>
-      </section>
-    );
-  }
-
   return (
     // Only the form area scrolls; course context and save actions stay visible.
     <div className="flex h-full min-h-0 flex-col">
@@ -295,7 +247,7 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
+      <div ref={setPageScrollEl} className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
         <fieldset
           disabled={editor.saving}
           className="m-0 w-full min-w-0 border-0 p-0 lg:h-full lg:min-h-0"
@@ -370,6 +322,7 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
             </aside>
 
             <section
+              ref={setSectionScrollEl}
               aria-labelledby="assignments-heading"
               className="flex w-full min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto lg:px-6"
             >
@@ -435,27 +388,28 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
                         </div>
                       ) : (
                         <>
-                          {editor.unitDrafts.map((unit, index) => {
-                            const unitAssignments = drafts.filter((draft) => draft.unitKey === unit.key);
-                            if (!unitAssignments.length) return null;
-                            return renderGroup(
-                              `unit-${unit.key}`,
-                              unitLabel(index, unit.title),
-                              unitAssignments,
-                            );
-                          })}
-                          {(() => {
-                            const knownKeys = new Set(editor.unitDrafts.map((unit) => unit.key));
-                            const uncategorized = drafts.filter(
-                              (draft) => !draft.unitKey || !knownKeys.has(draft.unitKey),
-                            );
-                            if (!uncategorized.length) return null;
-                            return renderGroup(
-                              "uncategorized",
-                              editor.unitDrafts.length > 0 ? "Uncategorized" : null,
-                              uncategorized,
-                            );
-                          })()}
+                          <AssignmentList
+                            drafts={drafts}
+                            unitDrafts={editor.unitDrafts}
+                            readings={readings}
+                            getReadings={getReadings}
+                            lectures={lectures}
+                            statusByKey={editor.draftStatusByKey}
+                            selecting={selecting}
+                            selectedKeys={activeSelection}
+                            isOpen={isOpen}
+                            onOpenChange={setDraftOpen}
+                            onChange={editor.updateDraft}
+                            onRemove={editor.removeDraft}
+                            onSelect={selectDraft}
+                            onAddReading={editor.addReadingTo}
+                            onLinkReading={editor.linkReading}
+                            onUnlinkReading={editor.unlinkReading}
+                            onSelectGroup={selectGroup}
+                            onToggleGroup={toggleGroup}
+                            onSetAllOpen={setAllOpen}
+                            getScrollElement={getScrollElement}
+                          />
                           <Button
                             variant="outline"
                             onClick={() => editor.addDraft(tab.kind)}
