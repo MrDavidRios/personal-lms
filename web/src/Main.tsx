@@ -6,7 +6,10 @@ import { SessionProvider } from "@/SessionProvider";
 import App from "./App";
 import "./index.css";
 
-createRoot(document.getElementById("root")!).render(
+const rootElement = document.getElementById("root");
+if (!rootElement) throw new Error("root element missing");
+
+createRoot(rootElement).render(
   <StrictMode>
     <BrowserRouter>
       <SessionProvider>

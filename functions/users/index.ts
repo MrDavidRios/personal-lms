@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { Pool } from "pg";
 import { attachDatabasePool } from "@neon/functions";
-import { corsMiddleware } from "../utils";
+import { asRecord, corsMiddleware } from "../utils";
+import { usernameSchema } from "@shared/schemas";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+const pool = new Pool({ connectionString: process.env["DATABASE_URL"], max: 5 });
 attachDatabasePool(pool);
 
 const app = new Hono();
@@ -19,9 +20,10 @@ app.get("/users", async (c) => {
 
 // POST /users { "username": "foo" } -> 201 if created, 200 if already existed
 app.post("/users", async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const username = typeof body?.username === "string" ? body.username.trim() : "";
-    if (!username) return c.json({ error: "bad username" }, 400);
+    const body = asRecord(await c.req.json().catch(() => null));
+    const parsedUsername = usernameSchema.safeParse(body["username"]);
+    if (!parsedUsername.success) return c.json({ error: "bad username" }, 400);
+    const username = parsedUsername.data;
 
     const { rows } = await pool.query<{ internal_id: string }>(
         `INSERT INTO users (username)
