@@ -23,7 +23,7 @@ test("a collapsed assignment card renders no body controls", () => {
   const reading = { ...newDraft("reading", null), key: "reading-1", id: "reading-1", title: "Processes" };
   const props = {
     draft: { ...newDraft("homework", null), title: "Essay", readingIds: [reading.key] },
-    topics: [{ key: "t1", id: "topic-1", title: "Virtualization", position: 0 }],
+    units: [{ key: "t1", id: "unit-1", title: "Virtualization", position: 0 }],
     readings: [reading],
     onOpenChange: () => {},
     onChange: () => {},
@@ -44,7 +44,7 @@ test("a collapsed assignment card renders no body controls", () => {
 test("an empty title shows the kind-specific placeholder", () => {
   const props = {
     draft: { ...newDraft("project", null), title: "   " },
-    topics: [],
+    units: [],
     readings: [],
     onOpenChange: () => {},
     onChange: () => {},
@@ -61,7 +61,7 @@ test("an empty title shows the kind-specific placeholder", () => {
 test("a card states whether it is new, edited, or unchanged", () => {
   const props = {
     draft: { ...newDraft("homework", null), title: "Essay" },
-    topics: [],
+    units: [],
     readings: [],
     onOpenChange: () => {},
     onChange: () => {},
@@ -87,7 +87,7 @@ test("a card states whether it is new, edited, or unchanged", () => {
 test("the status chip follows the title in the header", () => {
   const props = {
     draft: { ...newDraft("homework", null), title: "A very long assignment title that overflows" },
-    topics: [],
+    units: [],
     readings: [],
     onOpenChange: () => {},
     onChange: () => {},
@@ -113,7 +113,7 @@ test("the status chip follows the title in the header", () => {
 test("an editable title drops out of the body, leaving one title control", () => {
   const props = {
     draft: { ...newDraft("homework", null), title: "Essay" },
-    topics: [],
+    units: [],
     readings: [],
     onOpenChange: () => {},
     onChange: () => {},
@@ -144,7 +144,7 @@ test("a static card shows its body without a toggle", () => {
 test("only a newly added card focuses its title", () => {
   const props = {
     draft: { ...newDraft("homework", null), title: "" },
-    topics: [],
+    units: [],
     readings: [],
     onOpenChange: () => {},
     onChange: () => {},
@@ -165,7 +165,7 @@ test("only a newly added card focuses its title", () => {
 test("a select checkbox appears only in bulk-selection mode", () => {
   const props = {
     draft: { ...newDraft("homework", null), title: "Essay" },
-    topics: [],
+    units: [],
     readings: [],
     onOpenChange: () => {},
     onChange: () => {},
@@ -195,12 +195,12 @@ test("a lecture card nests its linked reading as editable child content", () => 
     key: "r1",
     id: "r1",
     title: "Chapter 1",
-    link: "https://example.com/chapter-1",
+    resources: [{ label: "Resource", url: "https://example.com/chapter-1" }],
     description: "Read before class",
   };
   const props = {
     draft: { ...newDraft("lecture", null), title: "Lecture 1", readingIds: [reading.key] },
-    topics: [],
+    units: [],
     readings: [reading],
     open: true,
     onOpenChange: () => {},

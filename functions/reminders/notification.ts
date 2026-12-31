@@ -8,6 +8,7 @@ const TITLES = {
 	reading: "Remember to read",
 	homework: "Homework reminder",
 	project: "Project reminder",
+	exam: "Exam reminder",
 } satisfies Record<AssignmentKind, string>;
 
 export function notificationTitle(kind: AssignmentKind): string {

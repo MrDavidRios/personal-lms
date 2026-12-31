@@ -2,16 +2,19 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import CourseView from "@/components/CourseView";
-import type { AssignmentDto, CourseDto, TopicDto } from "@shared/model";
+import type { AssignmentDto, CourseDto, UnitDto } from "@shared/model";
 
 const base = {
   description: null,
-  link: null,
+  resources: [],
   startDate: null,
   dueDate: null,
   remindAtStart: false,
   remindBefore: [],
-  topicId: null,
+  hidden: false,
+  unitId: null,
+  unitIds: [],
+  lectureIds: [],
   readingIds: [],
   state: null,
 } satisfies Omit<AssignmentDto, "id" | "title" | "kind">;
@@ -41,14 +44,14 @@ const reading: AssignmentDto = {
   description: "Read before class",
 };
 
-const topics: TopicDto[] = [];
+const units: UnitDto[] = [];
 
 test("readings render inside their parent and do not add to completion counts", () => {
   const html = renderToStaticMarkup(
     createElement(CourseView, {
       course,
       assignments: [lecture, reading],
-      topics,
+      units,
     }),
   );
 
@@ -58,4 +61,125 @@ test("readings render inside their parent and do not add to completion counts", 
   // No standalone reading card or kind badge.
   expect(html).not.toContain(">reading</");
   expect(html.match(/data-slot="card"/g)).toHaveLength(1);
+});
+
+test("highlights the next incomplete item and expands only its section", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        { ...lecture, id: "a1", title: "Lecture 1", unitId: "t1", state: "complete", readingIds: [] },
+        { ...lecture, id: "a2", title: "Lecture 2", unitId: "t1", readingIds: [] },
+        { ...lecture, id: "a3", title: "Lecture 3", unitId: "t2", readingIds: [] },
+      ],
+      units: [
+        { id: "t1", title: "Week 1", position: 0 },
+        { id: "t2", title: "Week 2", position: 1 },
+      ],
+    }),
+  );
+
+  expect(html).toContain("Up next");
+  expect(html).toContain("Lecture 2");
+  expect(html).toContain("1 of 3 completed");
+  expect(html).toContain("33%");
+  expect(html).toContain("1/2");
+  expect(html).toContain("0/1");
+  // Week 2 is collapsed, so its item is not rendered until the student opens it.
+  expect(html).not.toContain("Lecture 3");
+  expect(html).toContain('aria-expanded="true"');
+  expect(html).toContain('aria-expanded="false"');
+});
+
+test("renders combined lecture modalities as labeled resource links", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        {
+          ...lecture,
+          readingIds: [],
+          resources: [
+            { label: "Notes", url: "https://example.com/notes" },
+            { label: "Video", url: "https://example.com/video" },
+          ],
+        },
+      ],
+      units,
+    }),
+  );
+
+  expect(html).toContain("Notes");
+  expect(html).toContain("Video");
+  expect(html).toContain("https://example.com/notes");
+  expect(html).toContain("https://example.com/video");
+  expect(html).not.toContain("Open resource");
+});
+
+test("shows an all-caught-up state instead of an up-next item", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [{ ...lecture, state: "complete" }],
+      units,
+    }),
+  );
+
+  expect(html).toContain("All caught up");
+  expect(html).not.toContain("Up next");
+  expect(html).toContain("100%");
+});
+
+test("exams list the units and lectures they cover", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        { ...lecture, id: "l1", title: "Lecture 1", unitId: "t1", readingIds: [] },
+        {
+          ...base,
+          id: "e1",
+          title: "Midterm",
+          kind: "exam",
+          unitId: "t1",
+          unitIds: ["t1", "t2"],
+          lectureIds: ["l1"],
+        },
+      ],
+      units: [
+        { id: "t1", title: "Circuits", position: 0 },
+        { id: "t2", title: "Signals", position: 1 },
+      ],
+    }),
+  );
+
+  expect(html).toContain("Covers units: Unit 1: Circuits, Unit 2: Signals");
+  expect(html).toContain("Covers lectures: Lecture 1");
+});
+
+test("hidden assignments are omitted from the student view", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        { ...lecture, id: "l1", title: "Visible lecture", unitId: "t1", readingIds: [] },
+        { ...lecture, id: "l2", title: "Hidden lecture", unitId: "t1", readingIds: [], hidden: true },
+        {
+          ...lecture,
+          id: "e1",
+          title: "Hidden exam",
+          kind: "exam",
+          unitId: "t1",
+          readingIds: [],
+          hidden: true,
+        },
+      ],
+      units: [{ id: "t1", title: "Unit", position: 0 }],
+    }),
+  );
+
+  expect(html).toContain("Visible lecture");
+  expect(html).not.toContain("Hidden lecture");
+  expect(html).not.toContain("Hidden exam");
+  expect(html).toContain("0 of 1 completed");
 });

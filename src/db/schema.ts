@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
-    bigint, boolean, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
+    bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import {
     ASSIGNMENT_KINDS,
     ROLES,
+    type AssignmentResource,
     type ReminderBefore,
 } from "@shared/model";
 
@@ -48,7 +49,7 @@ export const courses = pgTable("courses", {
     thumbnailUrl: text("thumbnail_url"),
 });
 
-export const topics = pgTable("topics", {
+export const units = pgTable("units", {
     internalId: internalId(),
     id: publicId(),
     courseInternalId: bigint("course_internal_id", { mode: "bigint" })
@@ -56,8 +57,8 @@ export const topics = pgTable("topics", {
     title: text("title").notNull(),
     position: integer("position").notNull().default(0),
 }, (t) => [
-    index("topics_course_position_idx").on(t.courseInternalId, t.position),
-    uniqueIndex("topics_course_title_key").on(t.courseInternalId, sql`lower(${t.title})`),
+    index("units_course_position_idx").on(t.courseInternalId, t.position),
+    uniqueIndex("units_course_title_key").on(t.courseInternalId, sql`lower(${t.title})`),
 ]);
 
 export const enrollments = pgTable("enrollments", {
@@ -79,22 +80,46 @@ export const assignments = pgTable("assignments", {
     id: publicId(),
     courseInternalId: bigint("course_internal_id", { mode: "bigint" })
         .notNull().references(() => courses.internalId, { onDelete: "cascade" }),
-    topicInternalId: bigint("topic_internal_id", { mode: "bigint" })
-        .references(() => topics.internalId, { onDelete: "set null" }),
+    unitInternalId: bigint("unit_internal_id", { mode: "bigint" })
+        .references(() => units.internalId, { onDelete: "set null" }),
     title: text("title").notNull(),
     description: text("description"),
-    link: text("link"),
+    // Labeled links such as Notes and Video for lectures.
+    resources: jsonb("resources").$type<AssignmentResource[]>()
+        .notNull().default(sql`'[]'::jsonb`),
     kind: text("kind", { enum: ASSIGNMENT_KINDS }).notNull(),
     startDate: timestamp("start_date", { withTimezone: true }),
     dueDate: timestamp("due_date", { withTimezone: true }),
     remindAtStart: boolean("remind_at_start").notNull().default(false),
     remindBefore: text("remind_before").$type<ReminderBefore>().array()
         .notNull().default(sql`'{24h}'`),
+    // Hidden assignments stay visible to teachers but not students.
+    hidden: boolean("hidden").notNull().default(false),
     // Course order for lists that have no due date (imported courses).
     position: integer("position").notNull().default(0),
 }, (t) => [
     index("assignments_course_idx").on(t.courseInternalId),
-    index("assignments_topic_idx").on(t.topicInternalId),
+    index("assignments_unit_idx").on(t.unitInternalId),
+]);
+
+export const assignmentUnitLinks = pgTable("assignment_unit_links", {
+    assignmentInternalId: bigint("assignment_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+    unitInternalId: bigint("unit_internal_id", { mode: "bigint" })
+        .notNull().references(() => units.internalId, { onDelete: "cascade" }),
+}, (t) => [
+    primaryKey({ columns: [t.assignmentInternalId, t.unitInternalId] }),
+    index("assignment_unit_links_unit_idx").on(t.unitInternalId),
+]);
+
+export const assignmentLectureLinks = pgTable("assignment_lecture_links", {
+    assignmentInternalId: bigint("assignment_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+    lectureInternalId: bigint("lecture_internal_id", { mode: "bigint" })
+        .notNull().references(() => assignments.internalId, { onDelete: "cascade" }),
+}, (t) => [
+    primaryKey({ columns: [t.assignmentInternalId, t.lectureInternalId] }),
+    index("assignment_lecture_links_lecture_idx").on(t.lectureInternalId),
 ]);
 
 export const assignmentReadingLinks = pgTable("assignment_reading_links", {
@@ -138,8 +163,8 @@ export const reminders = pgTable("reminders", {
 ]);
 
 export const schema = {
-    users, deviceTokens, courses, topics, enrollments, assignments, assignmentReadingLinks,
-    assignmentProgress, reminders,
+    users, deviceTokens, courses, units, enrollments, assignments, assignmentUnitLinks,
+    assignmentLectureLinks, assignmentReadingLinks, assignmentProgress, reminders,
 };
 
 
@@ -147,7 +172,7 @@ export const schema = {
 export type User = typeof users.$inferSelect;
 export type DeviceToken = typeof deviceTokens.$inferSelect;
 export type Course = typeof courses.$inferSelect;
-export type Topic = typeof topics.$inferSelect;
+export type Unit = typeof units.$inferSelect;
 export type Enrollment = typeof enrollments.$inferSelect;
 export type Assignment = typeof assignments.$inferSelect;
 export type AssignmentProgress = typeof assignmentProgress.$inferSelect;
@@ -159,7 +184,7 @@ export type Reminder = typeof reminders.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type NewDeviceToken = typeof deviceTokens.$inferInsert;
 export type NewCourse = typeof courses.$inferInsert;
-export type NewTopic = typeof topics.$inferInsert;
+export type NewUnit = typeof units.$inferInsert;
 export type NewEnrollment = typeof enrollments.$inferInsert;
 export type NewAssignment = typeof assignments.$inferInsert;
 export type NewAssignmentProgress = typeof assignmentProgress.$inferInsert;
@@ -169,7 +194,7 @@ export type NewReminder = typeof reminders.$inferInsert;
 export type APNsEnvironment = DeviceToken["environment"]; // "sandbox" | "production"
 export type EnrollmentRole = Enrollment["role"];          // "teacher" | "student"
 export type EnrollmentState = Enrollment["state"];        // "active" | "complete"
-export type AssignmentKind = Assignment["kind"];          // "reading" | "homework" | "project"
+export type AssignmentKind = Assignment["kind"];          // "lecture" | "reading" | "homework" | "project" | "exam"
 export type ProgressState = AssignmentProgress["state"];  // "incomplete" | "complete"
 export type ReminderStatus = Reminder["status"];          // "pending" | "sent" | "cancelled"
 

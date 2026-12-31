@@ -22,7 +22,7 @@ type Props = {
   contentClassName?: string;
 };
 
-// Single-choice menu shared by the theme picker and the assignment topic picker,
+// Single-choice menu shared by the theme picker and the assignment unit picker,
 // so both panels use the same radius, hover and checked styling.
 export function MenuPicker({
   trigger,
@@ -59,7 +59,7 @@ export function MenuPicker({
               <DropdownMenu.RadioItem
                 key={optionValue}
                 value={optionValue}
-                className="relative flex cursor-default items-center gap-2 rounded-lg px-2 py-2 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground data-[state=checked]:bg-accent-soft data-[state=checked]:text-accent-foreground"
+                className="relative flex cursor-default items-center gap-2 rounded-lg px-2 py-2 text-sm whitespace-nowrap outline-none select-none focus:bg-accent focus:text-accent-foreground data-[state=checked]:bg-accent-soft data-[state=checked]:text-accent-foreground"
               >
                 {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
                 {optionLabel}

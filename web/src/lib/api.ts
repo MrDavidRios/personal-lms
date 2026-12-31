@@ -6,7 +6,7 @@ import {
   courseDtoSchema,
   coursePreviewSchema,
   roleSchema,
-  topicSchema,
+  unitSchema,
 } from "@shared/schemas";
 import type {
   AssignmentDto,
@@ -18,7 +18,7 @@ import type {
   OcwImportManifest,
   ProgressState,
   Role,
-  TopicDto,
+  UnitDto,
 } from "@shared/model";
 
 // Each Neon function has its own URL. Set VITE_API_URL if they share one, or
@@ -51,7 +51,7 @@ const okSchema = z.object({ ok: z.literal(true) });
 const coursesResponseSchema = z.object({ courses: z.array(courseDtoSchema) });
 const joinResponseSchema = z.object({ joined: z.boolean(), roles: z.array(roleSchema) });
 const enrollResponseSchema = z.object({ enrolled: z.boolean(), roles: z.array(roleSchema) });
-const topicsResponseSchema = z.object({ topics: z.array(topicSchema) });
+const unitsResponseSchema = z.object({ units: z.array(unitSchema) });
 const assignmentsResponseSchema = z.object({ assignments: z.array(assignmentDtoSchema) });
 const errorResponseSchema = z.object({ error: z.string() });
 
@@ -110,27 +110,27 @@ export const api = {
       body: { username, studentUsername },
     }),
 
-  listTopics: (username: string, courseId: string) =>
-    request("courses", `/courses/${courseId}/topics`, topicsResponseSchema, {
+  listUnits: (username: string, courseId: string) =>
+    request("courses", `/courses/${courseId}/units`, unitsResponseSchema, {
       query: { username },
-    }).then((r) => r.topics),
-  createTopic: (username: string, courseId: string, title: string) =>
-    request("courses", `/courses/${courseId}/topics`, topicSchema, {
+    }).then((r) => r.units),
+  createUnit: (username: string, courseId: string, title: string, position?: number) =>
+    request("courses", `/courses/${courseId}/units`, unitSchema, {
       method: "POST",
-      body: { username, title },
+      body: { username, title, ...(position === undefined ? {} : { position }) },
     }),
-  updateTopic: (
+  updateUnit: (
     username: string,
     courseId: string,
-    topicId: string,
+    unitId: string,
     fields: { title?: string; position?: number },
   ) =>
-    request("courses", `/courses/${courseId}/topics/${topicId}`, topicSchema, {
+    request("courses", `/courses/${courseId}/units/${unitId}`, unitSchema, {
       method: "PATCH",
       body: { username, ...fields },
     }),
-  deleteTopic: (username: string, courseId: string, topicId: string) =>
-    request("courses", `/courses/${courseId}/topics/${topicId}`, voidSchema, {
+  deleteUnit: (username: string, courseId: string, unitId: string) =>
+    request("courses", `/courses/${courseId}/units/${unitId}`, voidSchema, {
       method: "DELETE",
       query: { username },
     }),
@@ -156,4 +156,4 @@ export const api = {
     }),
 };
 
-export type { AssignmentDto, AssignmentProgressDto, CourseDetailsDto, CourseDto, CoursePreviewDto, Role, TopicDto };
+export type { AssignmentDto, AssignmentProgressDto, CourseDetailsDto, CourseDto, CoursePreviewDto, Role, UnitDto };

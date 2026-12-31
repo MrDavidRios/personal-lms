@@ -9,11 +9,15 @@ type Props = {
   onChange: (key: string, next: Draft) => void;
 };
 
-// Compact fields for one reading. Readings have no dates, reminders, topic, or
+// Compact fields for one reading. Readings have no dates, reminders, unit, or
 // progress of their own: they are informational content under a parent.
 export function ReadingEditor({ reading, autoFocus, action, onChange }: Props) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     onChange(reading.key, { ...reading, [key]: value });
+
+  const url = reading.resources[0]?.url ?? "";
+  const setUrl = (next: string) =>
+    set("resources", next ? [{ label: reading.resources[0]?.label || "Resource", url: next }] : []);
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
@@ -32,8 +36,8 @@ export function ReadingEditor({ reading, autoFocus, action, onChange }: Props) {
           type="url"
           inputMode="url"
           placeholder="https://"
-          value={reading.link}
-          onChange={(e) => set("link", e.target.value)}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
           aria-label="Reading link"
         />
         <Input

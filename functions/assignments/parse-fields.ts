@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { NewAssignment } from "../../src/db/schema";
 import { parseRemindBefore, type ReminderOptions } from "@shared/reminders";
-import { uuidListSchema, uuidSchema } from "@shared/schemas";
+import { assignmentKindSchema, uuidListSchema, uuidSchema } from "@shared/schemas";
 
 export type AssignmentFieldUpdates = Partial<
-  Pick<NewAssignment, "title" | "kind" | "description" | "link" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore">
+  Pick<NewAssignment, "title" | "kind" | "description" | "resources" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore" | "hidden">
 >;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T|$)/;
@@ -30,6 +30,20 @@ const dateSchema = z.unknown().transform((value, ctx) => {
   return date;
 });
 
+const isHttpUrl = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const resourceSchema = z.object({
+  label: z.string().trim().min(1).max(100),
+  url: z.string().trim().min(1).max(2000).refine(isHttpUrl),
+});
+
 const remindBeforeSchema = z.unknown().transform((value, ctx) => {
   const parsed = parseRemindBefore(value);
   if (!parsed) {
@@ -42,20 +56,25 @@ const remindBeforeSchema = z.unknown().transform((value, ctx) => {
 // Parses the fields present in body; absent fields are left out of the result.
 export type ParsedAssignmentFields = {
   fields: AssignmentFieldUpdates;
-  topicId?: string | null;
+  unitId?: string | null;
+  unitIds?: string[];
+  lectureIds?: string[];
   readingIds?: string[];
 };
 
 const AssignmentFieldsSchema = z.object({
   title: z.string().trim().min(1, "bad title").optional(),
-  kind: z.enum(["lecture", "reading", "homework", "project"], { error: "bad kind" }).optional(),
+  kind: assignmentKindSchema.optional(),
   description: z.string().nullable().optional(),
-  link: z.string().nullable().optional(),
+  resources: z.array(resourceSchema).max(20).optional(),
   startDate: dateSchema.optional(),
   dueDate: dateSchema.optional(),
   remindAtStart: z.boolean({ error: "bad remindAtStart" }).optional(),
   remindBefore: remindBeforeSchema.optional(),
-  topicId: UUID.nullable().optional(),
+  hidden: z.boolean({ error: "bad hidden" }).optional(),
+  unitId: UUID.nullable().optional(),
+  unitIds: uuidListSchema.optional(),
+  lectureIds: uuidListSchema.optional(),
   readingIds: uuidListSchema.optional(),
 });
 
@@ -63,12 +82,15 @@ const ASSIGNMENT_FIELD_KEYS = new Set<string>([
   "title",
   "kind",
   "description",
-  "link",
+  "resources",
   "startDate",
   "dueDate",
   "remindAtStart",
   "remindBefore",
-  "topicId",
+  "hidden",
+  "unitId",
+  "unitIds",
+  "lectureIds",
   "readingIds",
 ]);
 
@@ -91,18 +113,21 @@ export function parseFields(body: unknown): ParsedAssignmentFields | { error: st
   const parsed = AssignmentFieldsSchema.safeParse(input);
   if (!parsed.success) return { error: errorMessage(parsed.error.issues) };
 
-  const { topicId, readingIds, ...data } = parsed.data;
+  const { unitId, unitIds, lectureIds, readingIds, ...data } = parsed.data;
   const fields: AssignmentFieldUpdates = {};
   if (data.title !== undefined) fields.title = data.title;
   if (data.kind !== undefined) fields.kind = data.kind;
   if (data.description !== undefined) fields.description = data.description;
-  if (data.link !== undefined) fields.link = data.link;
+  if (data.resources !== undefined) fields.resources = data.resources;
   if (data.startDate !== undefined) fields.startDate = data.startDate;
   if (data.dueDate !== undefined) fields.dueDate = data.dueDate;
   if (data.remindAtStart !== undefined) fields.remindAtStart = data.remindAtStart;
   if (data.remindBefore !== undefined) fields.remindBefore = data.remindBefore;
+  if (data.hidden !== undefined) fields.hidden = data.hidden;
   const result: ParsedAssignmentFields = { fields };
-  if (topicId !== undefined) result.topicId = topicId;
+  if (unitId !== undefined) result.unitId = unitId;
+  if (unitIds !== undefined) result.unitIds = unitIds;
+  if (lectureIds !== undefined) result.lectureIds = lectureIds;
   if (readingIds !== undefined) result.readingIds = readingIds;
   return result;
 }

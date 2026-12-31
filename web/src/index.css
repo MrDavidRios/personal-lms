@@ -62,7 +62,7 @@
     --secondary-foreground: #242152;
     --muted: #ECEFF4;
     --muted-foreground: #656A78;
-    --accent: #62BCE6;
+    --accent: #DDE9F5;
     --accent-soft: #B3D9EC;
     --accent-foreground: #242152;
     --destructive: oklch(0.577 0.245 27.325);
@@ -98,9 +98,9 @@
     --secondary-foreground: #F5F6FA;
     --muted: #30333B;
     --muted-foreground: #B7BBC8;
-    --accent: #62BCE6;
-    --accent-soft: #6FA9C2;
-    --accent-foreground: #242152;
+    --accent: #343C4E;
+    --accent-soft: #2F4C61;
+    --accent-foreground: #F5F6FA;
     --destructive: oklch(0.704 0.191 22.216);
     --border: #3B3E48;
     --input: #454A56;

@@ -3,29 +3,30 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import {
   planSave,
-  planTopicSave,
+  planUnitSave,
   toFields,
   type Draft,
   type DraftStatus,
-  type TopicDraft,
+  type UnitDraft,
 } from "@/lib/drafts";
 import { createEditorState, editorReducer, type EditorSource } from "@/lib/editor-state";
 import { errorMessage } from "@/lib/errors";
+import { unitLabel } from "@/lib/units";
 import { useUsername } from "@/session";
-import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
+import type { AssignmentDto, AssignmentKind, CourseDto, UnitDto } from "@shared/model";
 
 type Options = {
   course: CourseDto;
   assignments: AssignmentDto[];
-  topics: TopicDto[];
+  units: UnitDto[];
   onSaved: () => Promise<void>;
 };
 
 // Editor state and persistence live outside the view. Every assignment remains
 // a local draft until save() sends the planned changes to the API.
-export function useCourseEditor({ course, assignments, topics, onSaved }: Options) {
+export function useCourseEditor({ course, assignments, units, onSaved }: Options) {
   const username = useUsername();
-  const source = useMemo<EditorSource>(() => ({ course, assignments, topics }), [course, assignments, topics]);
+  const source = useMemo<EditorSource>(() => ({ course, assignments, units }), [course, assignments, units]);
   const [state, dispatch] = useReducer(editorReducer, source, createEditorState);
   const syncedSource = useRef(source);
   const undoToast = useRef<string | number | null>(null);
@@ -38,7 +39,7 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     dispatch({ type: "reset", source });
   }, [source]);
 
-  const { title, description, thumbnailUrl, drafts, topicDrafts, saving } = state;
+  const { title, description, thumbnailUrl, drafts, unitDrafts, saving } = state;
 
   const detailsChanged =
     title.trim() !== course.title ||
@@ -52,13 +53,13 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     for (const draft of plan.update) statuses.set(draft.key, "edited");
     return statuses;
   }, [plan]);
-  const topicPlan = useMemo(() => planTopicSave(topicDrafts, topics), [topicDrafts, topics]);
-  const topicChangeCount = topicPlan.create.length + topicPlan.update.length + topicPlan.remove.length;
+  const unitPlan = useMemo(() => planUnitSave(unitDrafts, units), [unitDrafts, units]);
+  const unitChangeCount = unitPlan.create.length + unitPlan.update.length + unitPlan.remove.length;
   const dirty =
-    detailsChanged || topicChangeCount > 0 || plan.create.length + plan.update.length + plan.remove.length > 0;
+    detailsChanged || unitChangeCount > 0 || plan.create.length + plan.update.length + plan.remove.length > 0;
   const changeSummary = [
     detailsChanged ? "Course details" : null,
-    topicChangeCount ? `${topicChangeCount} topic${topicChangeCount === 1 ? "" : "s"}` : null,
+    unitChangeCount ? `${unitChangeCount} unit${unitChangeCount === 1 ? "" : "s"}` : null,
     plan.create.length ? `${plan.create.length} new` : null,
     plan.update.length ? `${plan.update.length} edited` : null,
     plan.remove.length ? `${plan.remove.length} removed` : null,
@@ -68,8 +69,8 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
   const setDescription = useCallback((value: string) => dispatch({ type: "details/description", value }), []);
   const setThumbnailUrl = useCallback((value: string) => dispatch({ type: "details/thumbnailUrl", value }), []);
 
-  const addDraft = useCallback((kind: AssignmentKind = "homework", topicKey: string | null = null) => {
-    dispatch({ type: "draft/add", kind, topicKey });
+  const addDraft = useCallback((kind: AssignmentKind = "homework", unitKey: string | null = null) => {
+    dispatch({ type: "draft/add", kind, unitKey });
   }, []);
 
   // Readings are created inline from the lecture/assignment that owns them and
@@ -86,14 +87,18 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     dispatch({ type: "draft/unlinkReading", parentKey, readingKey });
   }, []);
 
-  const addTopic = useCallback(() => dispatch({ type: "topic/add" }), []);
+  const addUnit = useCallback(() => dispatch({ type: "unit/add" }), []);
 
-  const updateTopic = useCallback((key: string, patch: Partial<Pick<TopicDraft, "title" | "position">>) => {
-    dispatch({ type: "topic/update", key, patch });
+  const updateUnit = useCallback((key: string, patch: Partial<Pick<UnitDraft, "title" | "position">>) => {
+    dispatch({ type: "unit/update", key, patch });
   }, []);
 
-  const removeTopic = useCallback((key: string) => {
-    dispatch({ type: "topic/remove", key });
+  const removeUnit = useCallback((key: string) => {
+    dispatch({ type: "unit/remove", key });
+  }, []);
+
+  const moveUnit = useCallback((key: string, toIndex: number) => {
+    dispatch({ type: "unit/move", key, toIndex });
   }, []);
 
   const updateDraft = useCallback((key: string, next: Draft) => {
@@ -127,20 +132,37 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
 
   // Bulk changes update drafts immediately, before save, so the footer summary
   // and the existing save plan pick them up without a new persistence path.
-  const moveToTopic = useCallback(
-    (keys: ReadonlySet<string>, topicKey: string | null) => {
+  const moveToUnit = useCallback(
+    (keys: ReadonlySet<string>, unitKey: string | null) => {
       const count = drafts.filter((draft) => keys.has(draft.key)).length;
       if (!count) return;
       const before = drafts;
-      dispatch({ type: "draft/moveToTopic", keys, topicKey });
-      const topic = topicKey ? topicDrafts.find((item) => item.key === topicKey) : undefined;
-      const target = topicKey ? `“${topic?.title.trim() || "Untitled topic"}”` : "No topic";
+      dispatch({ type: "draft/moveToUnit", keys, unitKey });
+      const unitIndex = unitKey ? unitDrafts.findIndex((item) => item.key === unitKey) : -1;
+      const unit = unitIndex >= 0 ? unitDrafts[unitIndex] : undefined;
+      const target = unit ? `“${unitLabel(unitIndex, unit.title)}”` : "No unit";
       queueUndo(
         `Moved ${count} ${count === 1 ? "assignment" : "assignments"} to ${target}`,
         () => dispatch({ type: "draft/replace", drafts: before }),
       );
     },
-    [drafts, topicDrafts, queueUndo],
+    [drafts, unitDrafts, queueUndo],
+  );
+
+  const setHiddenMany = useCallback(
+    (keys: ReadonlySet<string>, hidden: boolean) => {
+      const count = drafts.filter((draft) => keys.has(draft.key) && draft.kind !== "reading").length;
+      if (!count) return;
+      const before = drafts;
+      dispatch({ type: "draft/setHidden", keys, hidden });
+      queueUndo(
+        `${hidden ? "Hid" : "Showed"} ${count} ${count === 1 ? "assignment" : "assignments"} ${
+          hidden ? "from" : "to"
+        } students`,
+        () => dispatch({ type: "draft/replace", drafts: before }),
+      );
+    },
+    [drafts, queueUndo],
   );
 
   const removeMany = useCallback(
@@ -171,13 +193,13 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
       toast.error("The course needs a title");
       return;
     }
-    if (topicDrafts.some((topic) => !topic.title.trim())) {
-      toast.error("Every topic needs a title");
+    if (unitDrafts.some((unit) => !unit.title.trim())) {
+      toast.error("Every unit needs a title");
       return;
     }
-    const topicNames = topicDrafts.map((topic) => topic.title.trim().toLowerCase());
-    if (new Set(topicNames).size !== topicNames.length) {
-      toast.error("Topic names must be unique in this course");
+    const unitNames = unitDrafts.map((unit) => unit.title.trim().toLowerCase());
+    if (new Set(unitNames).size !== unitNames.length) {
+      toast.error("Unit names must be unique in this course");
       return;
     }
     if (drafts.some((draft) => draft.kind === "reading" && !draft.title.trim())) {
@@ -200,60 +222,81 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
         });
       }
 
-      const topicIds = new Map<string, string>();
-      for (const topic of topicDrafts) {
-        if (topic.id !== null) topicIds.set(topic.key, topic.id);
+      const unitIds = new Map<string, string>();
+      for (const unit of unitDrafts) {
+        if (unit.id !== null) unitIds.set(unit.key, unit.id);
       }
-      for (const topic of topicPlan.create) {
-        const created = await api.createTopic(username, course.id, topic.title.trim());
-        topicIds.set(topic.key, created.id);
-        dispatch({ type: "topic/markSaved", key: topic.key, id: created.id });
+      for (const unit of unitPlan.create) {
+        const created = await api.createUnit(username, course.id, unit.title.trim(), unit.position);
+        unitIds.set(unit.key, created.id);
+        dispatch({ type: "unit/markSaved", key: unit.key, id: created.id });
       }
-      for (const topic of topicPlan.update) {
-        const updated = await api.updateTopic(username, course.id, topic.id, {
-          title: topic.title.trim(),
-          position: topic.position,
+      for (const unit of unitPlan.update) {
+        const updated = await api.updateUnit(username, course.id, unit.id, {
+          title: unit.title.trim(),
+          position: unit.position,
         });
-        topicIds.set(topic.key, updated.id);
+        unitIds.set(unit.key, updated.id);
       }
 
-      const topicIdFor = (key: string | null) => (key === null ? null : topicIds.get(key) ?? null);
+      const unitIdFor = (key: string | null) => (key === null ? null : unitIds.get(key) ?? null);
 
       // A new reading may be linked by a new or edited parent in the same save.
       // Create readings first, then resolve draft keys to the ids the server
       // assigned before sending parent fields.
       const readingIdByKey = new Map<string, string>();
+      const lectureIdByKey = new Map<string, string>();
       for (const draft of drafts) {
         if (draft.kind === "reading" && draft.id !== null) readingIdByKey.set(draft.key, draft.id);
+        if (draft.kind === "lecture" && draft.id !== null) lectureIdByKey.set(draft.key, draft.id);
       }
       const readingIdFor = (ref: string) => readingIdByKey.get(ref) ?? ref;
+      const unitLinkFor = (ref: string) => unitIds.get(ref) ?? ref;
+      const lectureIdFor = (ref: string) => lectureIdByKey.get(ref) ?? ref;
 
       for (const draft of plan.create.filter((item) => item.kind === "reading")) {
         const created = await api.createAssignment(username, course.id, toFields(draft, null));
         readingIdByKey.set(draft.key, created.id);
         dispatch({ type: "draft/markSaved", key: draft.key, id: created.id });
       }
-      for (const draft of plan.create.filter((item) => item.kind !== "reading")) {
+      // Create lectures before exams so an exam can link a lecture added in the
+      // same save.
+      for (const draft of plan.create.filter((item) => item.kind !== "reading" && item.kind !== "exam")) {
         const created = await api.createAssignment(
           username,
           course.id,
-          toFields(draft, topicIdFor(draft.topicKey), readingIdFor),
+          toFields(draft, unitIdFor(draft.unitKey), readingIdFor, unitLinkFor, lectureIdFor),
         );
+        if (draft.kind === "lecture") lectureIdByKey.set(draft.key, created.id);
         dispatch({ type: "draft/markSaved", key: draft.key, id: created.id });
+      }
+      for (const draft of plan.create.filter((item) => item.kind === "exam")) {
+        await api.createAssignment(
+          username,
+          course.id,
+          toFields(draft, unitIdFor(draft.unitKey), readingIdFor, unitLinkFor, lectureIdFor),
+        );
       }
       for (const draft of plan.update.filter((item) => item.kind === "reading")) {
         await api.updateAssignment(username, draft.id, toFields(draft, null));
       }
-      for (const draft of plan.update.filter((item) => item.kind !== "reading")) {
+      for (const draft of plan.update.filter((item) => item.kind !== "reading" && item.kind !== "exam")) {
         await api.updateAssignment(
           username,
           draft.id,
-          toFields(draft, topicIdFor(draft.topicKey), readingIdFor),
+          toFields(draft, unitIdFor(draft.unitKey), readingIdFor, unitLinkFor, lectureIdFor),
+        );
+      }
+      for (const draft of plan.update.filter((item) => item.kind === "exam")) {
+        await api.updateAssignment(
+          username,
+          draft.id,
+          toFields(draft, unitIdFor(draft.unitKey), readingIdFor, unitLinkFor, lectureIdFor),
         );
       }
       for (const assignment of plan.remove) await api.deleteAssignment(username, assignment.id);
-      for (const topic of topicPlan.remove) {
-        await api.deleteTopic(username, course.id, topic.id);
+      for (const unit of unitPlan.remove) {
+        await api.deleteUnit(username, course.id, unit.id);
       }
       toast.success("Saved");
     } catch (err) {
@@ -278,11 +321,12 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     saving,
     dirty,
     changeSummary,
-    topicDrafts,
+    unitDrafts,
     discard,
-    addTopic,
-    updateTopic,
-    removeTopic,
+    addUnit,
+    updateUnit,
+    removeUnit,
+    moveUnit,
     setTitle,
     setDescription,
     setThumbnailUrl,
@@ -292,7 +336,8 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
     unlinkReading,
     updateDraft,
     removeDraft,
-    moveToTopic,
+    moveToUnit,
+    setHiddenMany,
     removeMany,
     save,
   };

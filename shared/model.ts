@@ -1,11 +1,11 @@
 export const ROLES = ["teacher", "student"] as const;
 export type Role = (typeof ROLES)[number];
 
-export const ASSIGNMENT_KINDS = ["lecture", "reading", "homework", "project"] as const;
+export const ASSIGNMENT_KINDS = ["lecture", "reading", "homework", "project", "exam"] as const;
 export type AssignmentKind = (typeof ASSIGNMENT_KINDS)[number];
 // Kinds that can own readings. Readings themselves are informational children
-// and never stand on their own or act as parents.
-export const PARENT_KINDS = ["lecture", "homework", "project"] as const;
+// and never stand on their own or act as parents. Exams cover quizzes and exams.
+export const PARENT_KINDS = ["lecture", "homework", "project", "exam"] as const;
 export type ParentKind = (typeof PARENT_KINDS)[number];
 
 export const PROGRESS_STATES = ["incomplete", "complete"] as const;
@@ -32,7 +32,7 @@ export type CourseDto = CourseDetailsDto & {
   roles: Role[];
 };
 
-export type TopicDto = {
+export type UnitDto = {
   id: string;
   title: string;
   position: number;
@@ -45,17 +45,29 @@ export type CoursePreviewDto = {
   enrolled: boolean;
 };
 
+// A labeled resource on an assignment. Lectures can carry several
+// modalities at once, e.g. "Notes" and "Video".
+export type AssignmentResource = {
+  label: string;
+  url: string;
+};
+
 export type AssignmentDto = {
   id: string;
   title: string;
   description: string | null;
-  link: string | null;
+  resources: AssignmentResource[];
   kind: AssignmentKind;
   startDate: string | null;
   dueDate: string | null;
   remindAtStart: boolean;
   remindBefore: ReminderBefore[];
-  topicId: string | null;
+  // Hidden from students; teachers still see and edit it.
+  hidden: boolean;
+  unitId: string | null;
+  // Units and lectures an exam covers. Empty for other kinds.
+  unitIds: string[];
+  lectureIds: string[];
   readingIds: string[];
   // The requesting user's progress. Null when they have never set it.
   state: ProgressState | null;
@@ -69,24 +81,24 @@ export type AssignmentProgressDto = {
 };
 
 // What the browser sends after reading an MIT OpenCourseWare course ZIP.
-// Topics and assignments are already ordered; the importer derives positions.
-export type OcwImportTopic = {
+// Units and assignments are already ordered; the importer derives positions.
+export type OcwImportUnit = {
   title: string;
 };
 
 export type OcwImportReading = {
   title: string;
   description: string | null;
-  link: string | null;
+  resources: AssignmentResource[];
 };
 
 export type OcwImportAssignment = {
   title: string;
   kind: ParentKind;
   description: string | null;
-  link: string | null;
-  // Index into the manifest's topics, or null for uncategorized.
-  topicIndex: number | null;
+  resources: AssignmentResource[];
+  // Index into the manifest's units, or null for uncategorized.
+  unitIndex: number | null;
   // Indexes into the manifest's readings: children nested under this item.
   readingIndexes: number[];
 };
@@ -96,7 +108,7 @@ export type OcwImportManifest = {
   description: string | null;
   sourceUrl: string | null;
   thumbnailUrl: string | null;
-  topics: OcwImportTopic[];
+  units: OcwImportUnit[];
   readings: OcwImportReading[];
   assignments: OcwImportAssignment[];
 };

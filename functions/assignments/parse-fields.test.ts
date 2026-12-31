@@ -1,21 +1,36 @@
 import { describe, expect, test } from "bun:test";
 import { parseDate, parseFields } from "./parse-fields";
 
-const TOPIC_ID = "11111111-1111-4111-8111-111111111111";
+const UNIT_ID = "11111111-1111-4111-8111-111111111111";
 const READING_ID = "22222222-2222-4222-8222-222222222222";
 
 describe("parseFields", () => {
-  test("accepts a topic and collapses duplicate reading links", () => {
-    const parsed = parseFields({ topicId: TOPIC_ID, readingIds: [READING_ID, READING_ID] });
-    expect(parsed).toEqual({ fields: {}, topicId: TOPIC_ID, readingIds: [READING_ID] });
+  test("accepts a unit and collapses duplicate reading links", () => {
+    const parsed = parseFields({ unitId: UNIT_ID, readingIds: [READING_ID, READING_ID] });
+    expect(parsed).toEqual({ fields: {}, unitId: UNIT_ID, readingIds: [READING_ID] });
   });
 
-  test("passes an explicit null topic through", () => {
-    expect(parseFields({ topicId: null })).toEqual({ fields: {}, topicId: null });
+  test("passes an explicit null unit through", () => {
+    expect(parseFields({ unitId: null })).toEqual({ fields: {}, unitId: null });
   });
 
-  test("rejects malformed topic and reading ids", () => {
-    expect(parseFields({ topicId: "nope" })).toEqual({ error: "bad topicId" });
+  test("accepts exam links and collapses duplicates", () => {
+    const parsed = parseFields({
+      kind: "exam",
+      unitId: UNIT_ID,
+      unitIds: [UNIT_ID, UNIT_ID],
+      lectureIds: [READING_ID],
+    });
+    expect(parsed).toEqual({
+      fields: { kind: "exam" },
+      unitId: UNIT_ID,
+      unitIds: [UNIT_ID],
+      lectureIds: [READING_ID],
+    });
+  });
+
+  test("rejects malformed unit and reading ids", () => {
+    expect(parseFields({ unitId: "nope" })).toEqual({ error: "bad unitId" });
     expect(parseFields({ readingIds: ["nope"] })).toEqual({ error: "bad readingIds" });
     expect(parseFields({ readingIds: "nope" })).toEqual({ error: "bad readingIds" });
   });
