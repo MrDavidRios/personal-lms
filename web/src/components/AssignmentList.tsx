@@ -17,9 +17,9 @@ import type { Draft, DraftStatus, UnitDraft } from "@/lib/drafts";
 /** Gap between rows, plus the bar's own padding, kept in one place so the
  * sticky overlay's push-up matches the in-flow header row it replaces. */
 const ROW_GAP = 8;
-const HEADER_ESTIMATE = 48; // header bar + ROW_GAP
-const OPEN_CARD_ESTIMATE = 640;
-const CLOSED_CARD_ESTIMATE = 64;
+const HEADER_ESTIMATE = 44; // header bar + ROW_GAP
+const OPEN_CARD_ESTIMATE = 574;
+const CLOSED_CARD_ESTIMATE = 42;
 
 // The list scrolls inside different elements per breakpoint: the assignment
 // section owns the scroll from lg up, while below lg the whole page scrolls.
@@ -167,9 +167,23 @@ export default function AssignmentList({
   const estimateSize = useCallback(
     (index: number) => {
       const row = rows[index];
-      if (!row) return OPEN_CARD_ESTIMATE;
+      if (!row) return OPEN_CARD_ESTIMATE + ROW_GAP;
       if (row.type === "header") return HEADER_ESTIMATE;
       return (isOpen(row.draft.key) ? OPEN_CARD_ESTIMATE : CLOSED_CARD_ESTIMATE) + ROW_GAP;
+    },
+    [rows, isOpen],
+  );
+
+  // Fold the open state into the virtual key so a card that toggles while
+  // unmounted (e.g. "Collapse all" on a group below the fold) stops reusing the
+  // measurement cached for its previous state. The React key stays the stable
+  // row key so the DOM node — and focus on the toggle — is not remounted.
+  const getItemKey = useCallback(
+    (index: number) => {
+      const row = rows[index];
+      if (!row) return String(index);
+      if (row.type === "header") return row.key;
+      return `${row.key}:${isOpen(row.draft.key) ? "open" : "closed"}`;
     },
     [rows, isOpen],
   );
@@ -180,7 +194,7 @@ export default function AssignmentList({
     count: rows.length,
     getScrollElement,
     estimateSize,
-    getItemKey: (index) => rows[index]?.key ?? index,
+    getItemKey,
     scrollMargin,
     overscan: 2,
   });
@@ -268,7 +282,11 @@ export default function AssignmentList({
       )}
       <div
         className="relative w-full"
-        style={{ height: Math.max(0, virtualizer.getTotalSize() - scrollMargin) }}
+        // getTotalSize() is already relative to the list: item starts include
+        // scrollMargin but the total subtracts it. Subtracting it again made
+        // the container shorter than the last row, so the card overflowed onto
+        // the Add button below the list.
+        style={{ height: Math.max(0, virtualizer.getTotalSize()) }}
       >
         {items.map((item) => {
           const row = rows[item.index];
@@ -276,7 +294,7 @@ export default function AssignmentList({
           const offset = item.start - scrollMargin;
           return (
             <div
-              key={item.key}
+              key={row.key}
               data-index={item.index}
               ref={virtualizer.measureElement}
               className="absolute top-0 left-0 w-full"
