@@ -145,10 +145,15 @@ function AssignmentCard({
       }
       toggleLabel={`${open ? "Collapse" : "Expand"} ${draft.title.trim() || untitled}`}
       meta={
-        status ? (
-          <Badge variant={status === "new" ? "default" : "outline"} title={STATUS_HINTS[status]}>
-            {STATUS_LABELS[status]}
-          </Badge>
+        status || (draft.hidden && draft.kind !== "reading") ? (
+          <>
+            {draft.hidden && draft.kind !== "reading" && <Badge variant="outline">Hidden</Badge>}
+            {status && (
+              <Badge variant={status === "new" ? "default" : "outline"} title={STATUS_HINTS[status]}>
+                {STATUS_LABELS[status]}
+              </Badge>
+            )}
+          </>
         ) : undefined
       }
       defaultOpen
@@ -433,35 +438,56 @@ function AssignmentCard({
         </section>
       </div>
 
-      <fieldset className="rounded-xl border bg-muted/40 p-3">
-        <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Remind students</legend>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id={idFor("remind-start")}
-            checked={draft.remindAtStart && !!draft.startDate}
-            disabled={!draft.startDate}
-            onCheckedChange={(checked) => set("remindAtStart", checked === true)}
-          />
-          <Label htmlFor={idFor("remind-start")} className="font-normal">
-            When it starts
-          </Label>
-        </div>
-        <div className="mt-3 grid gap-3">
-          {REMINDER_OPTIONS.map((option) => (
-            <div key={option.value} className="flex items-center gap-2">
+      <div className="flex flex-col gap-6">
+        {draft.kind !== "reading" && (
+          <fieldset className="rounded-xl border bg-muted/40 p-3">
+            <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Visibility</legend>
+            <div className="flex items-center gap-2">
               <Checkbox
-                id={idFor(option.value)}
-                checked={draft.remindBefore.includes(option.value) && !!draft.dueDate}
-                disabled={!draft.dueDate}
-                onCheckedChange={(checked) => toggleBefore(option.value, checked === true)}
+                id={idFor("hidden")}
+                checked={draft.hidden}
+                onCheckedChange={(checked) => set("hidden", checked === true)}
               />
-              <Label htmlFor={idFor(option.value)} className="font-normal">
-                {option.label}
+              <Label htmlFor={idFor("hidden")} className="font-normal">
+                Hide from students
               </Label>
             </div>
-          ))}
-        </div>
-      </fieldset>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Students won’t see this item, its reminders, or its readings until it is shown again.
+            </p>
+          </fieldset>
+        )}
+
+        <fieldset className="rounded-xl border bg-muted/40 p-3">
+          <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Remind students</legend>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={idFor("remind-start")}
+              checked={draft.remindAtStart && !!draft.startDate}
+              disabled={!draft.startDate}
+              onCheckedChange={(checked) => set("remindAtStart", checked === true)}
+            />
+            <Label htmlFor={idFor("remind-start")} className="font-normal">
+              When it starts
+            </Label>
+          </div>
+          <div className="mt-3 grid gap-3">
+            {REMINDER_OPTIONS.map((option) => (
+              <div key={option.value} className="flex items-center gap-2">
+                <Checkbox
+                  id={idFor(option.value)}
+                  checked={draft.remindBefore.includes(option.value) && !!draft.dueDate}
+                  disabled={!draft.dueDate}
+                  onCheckedChange={(checked) => toggleBefore(option.value, checked === true)}
+                />
+                <Label htmlFor={idFor(option.value)} className="font-normal">
+                  {option.label}
+                </Label>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      </div>
     </div>
     </CollapsibleCard>
   );

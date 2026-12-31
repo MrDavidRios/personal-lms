@@ -51,6 +51,7 @@ type DraftContent = {
   dueDate: string;
   remindAtStart: boolean;
   remindBefore: ReminderBefore[];
+  hidden: boolean;
 };
 export type NewDraft = DraftContent & { id: null };
 export type SavedDraft = DraftContent & { id: string };
@@ -103,6 +104,7 @@ export function newDraft(kind: AssignmentKind = "homework", topicKey: string | n
     dueDate: "",
     remindAtStart: false,
     remindBefore: kind === "reading" ? [] : ["24h"],
+    hidden: false,
   };
 }
 
@@ -160,6 +162,7 @@ export function toDraft(a: AssignmentDto): SavedDraft {
     dueDate: toLocalInput(a.dueDate),
     remindAtStart: a.remindAtStart,
     remindBefore: a.remindBefore,
+    hidden: a.hidden,
   };
 }
 
@@ -196,6 +199,7 @@ export function toFields(
     dueDate,
     remindAtStart: startDate ? d.remindAtStart : false,
     remindBefore: dueDate ? REMINDER_BEFORE_VALUES.filter((v) => d.remindBefore.includes(v)) : [],
+    hidden: isReading ? false : d.hidden,
   };
 }
 

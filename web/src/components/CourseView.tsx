@@ -268,17 +268,23 @@ const doneCount = (items: AssignmentDto[]) => items.filter((item) => item.state 
 
 // Read-only view for students, with per-assignment progress tracking.
 export default function CourseView({ course, assignments, topics, onSwitchView, onSetProgress }: Props) {
+  // Hidden assignments stay in the teacher editor; the student view drops them.
+  const visibleAssignments = assignments.filter((assignment) => !assignment.hidden);
   // Readings are informational children: they render inside their parents and
   // never count as separate items or get their own progress checkbox.
-  const items = assignments.filter((assignment) => assignment.kind !== "reading");
+  const items = visibleAssignments.filter((assignment) => assignment.kind !== "reading");
   const completed = doneCount(items);
   const percent = items.length > 0 ? Math.round((completed / items.length) * 100) : 0;
   const readingsById = new Map(
-    assignments.filter((assignment) => assignment.kind === "reading").map((assignment) => [assignment.id, assignment]),
+    visibleAssignments
+      .filter((assignment) => assignment.kind === "reading")
+      .map((assignment) => [assignment.id, assignment]),
   );
   const topicIds = new Set(topics.map((topic) => topic.id));
   const topicsById = new Map(topics.map((topic) => [topic.id, topic]));
-  const assignmentsById = new Map(assignments.map((assignment) => [assignment.id, assignment]));
+  const assignmentsById = new Map(
+    visibleAssignments.map((assignment) => [assignment.id, assignment]),
+  );
   const groups = topics
     .map((topic) => ({
       topic,

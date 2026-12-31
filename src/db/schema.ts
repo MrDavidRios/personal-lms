@@ -93,6 +93,8 @@ export const assignments = pgTable("assignments", {
     remindAtStart: boolean("remind_at_start").notNull().default(false),
     remindBefore: text("remind_before").$type<ReminderBefore>().array()
         .notNull().default(sql`'{24h}'`),
+    // Hidden assignments stay visible to teachers but not students.
+    hidden: boolean("hidden").notNull().default(false),
     // Course order for lists that have no due date (imported courses).
     position: integer("position").notNull().default(0),
 }, (t) => [

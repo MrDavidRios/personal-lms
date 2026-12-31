@@ -62,6 +62,8 @@ export const assignmentDtoSchema = z.object({
   dueDate: z.string().nullable(),
   remindAtStart: z.boolean(),
   remindBefore: z.array(reminderBeforeSchema),
+  // Optional for compatibility with older function deployments.
+  hidden: z.boolean().optional().default(false),
   topicId: z.string().nullable(),
   // Optional for compatibility with older function deployments.
   topicIds: z.array(z.string()).optional().default([]),

@@ -11,6 +11,7 @@ const base = {
   dueDate: null,
   remindAtStart: false,
   remindBefore: [],
+  hidden: false,
   topicId: null,
   topicIds: [],
   lectureIds: [],
@@ -154,4 +155,31 @@ test("exams list the topics and lectures they cover", () => {
 
   expect(html).toContain("Covers topics: Circuits, Signals");
   expect(html).toContain("Covers lectures: Lecture 1");
+});
+
+test("hidden assignments are omitted from the student view", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        { ...lecture, id: "l1", title: "Visible lecture", topicId: "t1", readingIds: [] },
+        { ...lecture, id: "l2", title: "Hidden lecture", topicId: "t1", readingIds: [], hidden: true },
+        {
+          ...lecture,
+          id: "e1",
+          title: "Hidden exam",
+          kind: "exam",
+          topicId: "t1",
+          readingIds: [],
+          hidden: true,
+        },
+      ],
+      topics: [{ id: "t1", title: "Topic", position: 0 }],
+    }),
+  );
+
+  expect(html).toContain("Visible lecture");
+  expect(html).not.toContain("Hidden lecture");
+  expect(html).not.toContain("Hidden exam");
+  expect(html).toContain("0 of 1 completed");
 });

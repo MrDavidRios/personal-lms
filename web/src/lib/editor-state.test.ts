@@ -22,6 +22,7 @@ const first: AssignmentDto = {
   dueDate: null,
   remindAtStart: false,
   remindBefore: [],
+  hidden: false,
   topicId: "t1",
   topicIds: [],
   lectureIds: [],

@@ -25,6 +25,7 @@ const saved: AssignmentDto = {
   dueDate: "2026-12-05T15:00:00.000Z",
   remindAtStart: true,
   remindBefore: ["24h"],
+  hidden: false,
   topicId: null,
   topicIds: [],
   lectureIds: [],
@@ -140,6 +141,11 @@ describe("toFields", () => {
     expect(toFields(d).resources).toEqual([
       { label: "Resource", url: "https://example.com/notes" },
     ]);
+  });
+
+  test("sends hidden only for non-reading items", () => {
+    expect(toFields({ ...toDraft(saved), kind: "lecture" as const, hidden: true }).hidden).toBe(true);
+    expect(toFields({ ...toDraft(saved), kind: "reading" as const, hidden: true }).hidden).toBe(false);
   });
 
   test("drops reminders that need a date the draft does not have", () => {

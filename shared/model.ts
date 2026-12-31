@@ -62,6 +62,8 @@ export type AssignmentDto = {
   dueDate: string | null;
   remindAtStart: boolean;
   remindBefore: ReminderBefore[];
+  // Hidden from students; teachers still see and edit it.
+  hidden: boolean;
   topicId: string | null;
   // Topics and lectures an exam covers. Empty for other kinds.
   topicIds: string[];

@@ -139,7 +139,11 @@ async function loadDueReminders(tx: Tx): Promise<ReminderGroup[]> {
 				isNull(deviceTokens.invalidatedAt),
 			),
 		)
-		.where(and(eq(reminders.status, "pending"), lte(reminders.fireAt, new Date())))
+		.where(and(
+			eq(reminders.status, "pending"),
+			eq(assignments.hidden, false),
+			lte(reminders.fireAt, new Date()),
+		))
 		.orderBy(reminders.fireAt, reminders.internalId)
 		.for("update", { of: reminders, skipLocked: true });
 

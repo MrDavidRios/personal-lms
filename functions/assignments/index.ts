@@ -47,6 +47,7 @@ function toPublic(
         dueDate: row.dueDate?.toISOString() ?? null,
         remindAtStart: row.remindAtStart,
         remindBefore: row.remindBefore,
+        hidden: row.hidden,
         topicId,
         topicIds,
         lectureIds,
@@ -311,6 +312,10 @@ async function loadCourseForUser(userInternalId: bigint, courseId: string) {
     return strongestRole(rows);
 }
 
+function isVisibleToRole(assignment: Assignment, role: Role): boolean {
+    return !assignment.hidden || role === "teacher";
+}
+
 async function loadAssignmentForUser(userInternalId: bigint, id: string) {
     const rows = await db
         .select({ assignment: assignments, role: enrollments.role })
@@ -335,12 +340,15 @@ app.get("/courses/:courseId/assignments", async (c) => {
     const course = await loadCourseForUser(userInternalId, courseId);
     if (!course) return c.json({ error: "not found" }, 404);
 
-    const rows = await db
+    const allRows = await db
         .select({ assignment: assignments, topicId: topics.id })
         .from(assignments)
         .leftJoin(topics, eq(topics.internalId, assignments.topicInternalId))
         .where(eq(assignments.courseInternalId, course.internalId))
         .orderBy(asc(assignments.dueDate), asc(assignments.position), asc(assignments.title));
+    const rows = course.role === "teacher"
+        ? allRows
+        : allRows.filter((row) => isVisibleToRole(row.assignment, course.role));
     const internalIds = rows.map((row) => row.assignment.internalId);
     const [topicIds, lectureIds, readingIds, progress] = await Promise.all([
         topicIdsByAssignment(internalIds),
@@ -403,6 +411,7 @@ app.post("/courses/:courseId/assignments", async (c) => {
         fields.dueDate = null;
         fields.remindAtStart = false;
         fields.remindBefore = [];
+        fields.hidden = false;
     }
 
     const readingInternalIds = await resolveReadingInternalIds(course.internalId, null, readingIds);
@@ -456,7 +465,9 @@ app.get("/assignments/:id", async (c) => {
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
     const found = await loadAssignmentForUser(userInternalId, id);
-    if (!found) return c.json({ error: "not found" }, 404);
+    if (!found || !isVisibleToRole(found.assignment, found.role)) {
+        return c.json({ error: "not found" }, 404);
+    }
 
     return c.json(await toAssignmentDto(found.assignment, userInternalId));
 });
@@ -473,7 +484,9 @@ app.patch("/assignments/:id", async (c) => {
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
     const found = await loadAssignmentForUser(userInternalId, id);
-    if (!found) return c.json({ error: "not found" }, 404);
+    if (!found || !isVisibleToRole(found.assignment, found.role)) {
+        return c.json({ error: "not found" }, 404);
+    }
     if (found.role !== "teacher") return c.json({ error: "forbidden" }, 403);
 
     const parsed = parseFields(body);
@@ -494,6 +507,7 @@ app.patch("/assignments/:id", async (c) => {
         dbFields.dueDate = null;
         dbFields.remindAtStart = false;
         dbFields.remindBefore = [];
+        dbFields.hidden = false;
     } else if (topicId !== undefined) {
         if (topicId === null) {
             dbFields.topicInternalId = null;
@@ -598,7 +612,9 @@ app.put("/assignments/:id/progress", async (c) => {
     const state: ProgressState = parsedState.data;
 
     const found = await loadAssignmentForUser(userInternalId, id);
-    if (!found) return c.json({ error: "not found" }, 404);
+    if (!found || !isVisibleToRole(found.assignment, found.role)) {
+        return c.json({ error: "not found" }, 404);
+    }
     if (found.assignment.kind === "reading") {
         return c.json({ error: "reading progress follows its parent" }, 400);
     }
@@ -625,7 +641,9 @@ app.delete("/assignments/:id", async (c) => {
     if (!userInternalId) return c.json({ error: "unknown user" }, 404);
 
     const found = await loadAssignmentForUser(userInternalId, id);
-    if (!found) return c.json({ error: "not found" }, 404);
+    if (!found || !isVisibleToRole(found.assignment, found.role)) {
+        return c.json({ error: "not found" }, 404);
+    }
     if (found.role !== "teacher") return c.json({ error: "forbidden" }, 403);
 
     await db.delete(assignments).where(eq(assignments.internalId, found.assignment.internalId));
