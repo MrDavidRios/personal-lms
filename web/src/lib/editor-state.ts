@@ -18,8 +18,6 @@ export type EditorSource = {
 };
 
 export type EditorState = {
-  /** Last state received from the server; used to tell clean edits from dirty ones. */
-  saved: EditorSource;
   title: string;
   description: string;
   thumbnailUrl: string;
@@ -47,12 +45,10 @@ export type EditorAction =
   | { type: "topic/remove"; key: string }
   | { type: "topic/markSaved"; key: string; id: string }
   | { type: "saving/set"; saving: boolean }
-  | { type: "server/sync"; source: EditorSource }
   | { type: "reset"; source: EditorSource };
 
-function stateFromSource(source: EditorSource, saved = source): EditorState {
+function stateFromSource(source: EditorSource): EditorState {
   return {
-    saved,
     title: source.course.title,
     description: source.course.description ?? "",
     thumbnailUrl: source.course.thumbnailUrl ?? "",
@@ -76,67 +72,6 @@ function markTopicSaved(topicDrafts: TopicDraft[], key: string, id: string): Top
 
 function withoutTopic(drafts: Draft[], topicKey: string): Draft[] {
   return drafts.map((draft) => (draft.topicKey === topicKey ? { ...draft, topicKey: null } : draft));
-}
-
-// Server refresh merges into local state: untouched fields and drafts follow the
-// server, while unsaved edits survive. This keeps a refresh after saving (or
-// after another sidebar action) from silently reverting work in progress.
-function syncFromServer(state: EditorState, source: EditorSource): EditorState {
-  const cleanTitle = state.title === state.saved.course.title;
-  const oldDescription = state.saved.course.description ?? "";
-  const cleanDescription = state.description === oldDescription;
-  const oldThumbnail = state.saved.course.thumbnailUrl ?? "";
-  const cleanThumbnail = state.thumbnailUrl === oldThumbnail;
-
-  const oldAssignments = new Map(state.saved.assignments.map((item) => [item.id, item]));
-  const newAssignments = new Map(source.assignments.map((item) => [item.id, item]));
-  const drafts: Draft[] = [];
-  const seenAssignmentIds = new Set<string>();
-  for (const draft of state.drafts) {
-    if (draft.id === null) {
-      drafts.push(draft);
-      continue;
-    }
-    seenAssignmentIds.add(draft.id);
-    const oldAssignment = oldAssignments.get(draft.id);
-    const nextAssignment = newAssignments.get(draft.id);
-    if (!nextAssignment) continue;
-    const wasClean = oldAssignment !== undefined && JSON.stringify(draft) === JSON.stringify(toDraft(oldAssignment));
-    drafts.push(wasClean ? toDraft(nextAssignment) : draft);
-  }
-  for (const assignment of source.assignments) {
-    if (!seenAssignmentIds.has(assignment.id)) drafts.push(toDraft(assignment));
-  }
-
-  const oldTopics = new Map(state.saved.topics.map((topic) => [topic.id, topic]));
-  const newTopics = new Map(source.topics.map((topic) => [topic.id, topic]));
-  const topicDrafts: TopicDraft[] = [];
-  const seenTopicIds = new Set<string>();
-  for (const topic of state.topicDrafts) {
-    if (topic.id === null) {
-      topicDrafts.push(topic);
-      continue;
-    }
-    seenTopicIds.add(topic.id);
-    const oldTopic = oldTopics.get(topic.id);
-    const nextTopic = newTopics.get(topic.id);
-    if (!nextTopic) continue;
-    const wasClean = oldTopic !== undefined && JSON.stringify(topic) === JSON.stringify(toTopicDraft(oldTopic));
-    topicDrafts.push(wasClean ? toTopicDraft(nextTopic) : topic);
-  }
-  for (const topic of source.topics) {
-    if (!seenTopicIds.has(topic.id)) topicDrafts.push(toTopicDraft(topic));
-  }
-
-  return {
-    saved: source,
-    title: cleanTitle ? source.course.title : state.title,
-    description: cleanDescription ? (source.course.description ?? "") : state.description,
-    thumbnailUrl: cleanThumbnail ? (source.course.thumbnailUrl ?? "") : state.thumbnailUrl,
-    drafts,
-    topicDrafts,
-    saving: state.saving,
-  };
 }
 
 function assertNever(action: never): never {
@@ -220,10 +155,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, topicDrafts: markTopicSaved(state.topicDrafts, action.key, action.id) };
     case "saving/set":
       return { ...state, saving: action.saving };
-    case "server/sync":
-      return syncFromServer(state, action.source);
     case "reset":
-      return stateFromSource(action.source);
+      return { ...stateFromSource(action.source), saving: state.saving };
     default:
       return assertNever(action);
   }

@@ -262,7 +262,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
               size="sm"
               className="ml-auto shrink-0"
               onClick={onSwitchView}
-              disabled={editor.dirty}
+              disabled={editor.dirty || editor.saving}
               title={
                 editor.dirty
                   ? "Save or discard your changes to see the student view"
@@ -276,7 +276,12 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8">
-        <div className="w-full py-6">
+        <fieldset
+          disabled={editor.saving}
+          className="m-0 w-full min-w-0 border-0 p-0"
+          aria-label="Course editor"
+        >
+          <div className="w-full py-6">
           {/* The sidebar keeps to the left edge and the assignments take every
               remaining pixel; wide screens should not waste them on margins. */}
           <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8 2xl:grid-cols-[24rem_minmax(0,1fr)]">
@@ -333,7 +338,12 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                 onRemove={editor.removeTopic}
               />
 
-              <CourseSharing courseId={course.id} roles={course.roles} onChanged={onSaved} />
+              <CourseSharing
+                courseId={course.id}
+                roles={course.roles}
+                onChanged={onSaved}
+                disabled={editor.dirty || editor.saving}
+              />
 
               <DeleteCourse courseId={course.id} title={editor.title} />
             </aside>
@@ -466,8 +476,9 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
                 </section>
               )}
             </section>
+            </div>
           </div>
-        </div>
+        </fieldset>
       </div>
 
       <footer className="flex shrink-0 flex-col border-t bg-background px-4 py-3 sm:px-6 lg:px-8">
@@ -483,7 +494,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
             </p>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
-                <Button variant="outline" size="sm" disabled={activeSelection.size === 0}>
+                <Button variant="outline" size="sm" disabled={editor.saving || activeSelection.size === 0}>
                   Move to topic <ChevronDown aria-hidden="true" />
                 </Button>
               </DropdownMenu.Trigger>
@@ -518,7 +529,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
             <Button
               variant="destructive"
               size="sm"
-              disabled={activeSelection.size === 0}
+              disabled={editor.saving || activeSelection.size === 0}
               onClick={() => {
                 editor.removeMany(activeSelection);
                 clearSelection();
@@ -526,7 +537,13 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
             >
               <Trash2 aria-hidden="true" /> Remove
             </Button>
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={clearSelection}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto"
+              onClick={clearSelection}
+              disabled={editor.saving}
+            >
               Done
             </Button>
           </div>

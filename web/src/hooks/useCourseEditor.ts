@@ -30,12 +30,12 @@ export function useCourseEditor({ course, assignments, topics, onSaved }: Option
   const syncedSource = useRef(source);
   const undoToast = useRef<string | number | null>(null);
 
-  // A refresh replaces the server snapshot; the reducer keeps unsaved edits and
-  // lets clean fields follow the new data.
+  // Edits are locked while saving, so a server refresh can replace the whole
+  // editor snapshot without losing in-progress work.
   useEffect(() => {
     if (syncedSource.current === source) return;
     syncedSource.current = source;
-    dispatch({ type: "server/sync", source });
+    dispatch({ type: "reset", source });
   }, [source]);
 
   const { title, description, thumbnailUrl, drafts, topicDrafts, saving } = state;

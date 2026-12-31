@@ -49,50 +49,38 @@ function draftById(state: ReturnType<typeof createEditorState>, id: string) {
 }
 
 describe("editorReducer", () => {
-  test("server sync lets clean details follow the server and keeps dirty ones", () => {
+  test("reset replaces details, drafts, and topics from a server refresh", () => {
     let state = createEditorState(source);
     state = editorReducer(state, { type: "details/title", value: "Local title" });
-    state = editorReducer(state, {
-      type: "server/sync",
-      source: {
-        ...source,
-        course: { ...course, title: "Server title", description: "Server description" },
-      },
-    });
-
-    expect(state.title).toBe("Local title");
-    expect(state.description).toBe("Server description");
-  });
-
-  test("server sync reconciles drafts while preserving dirty edits", () => {
-    let state = createEditorState(source);
     state = editorReducer(state, {
       type: "draft/update",
       key: second.id,
       draft: { ...toDraft(second), title: "Local edit" },
     });
-
-    const added: AssignmentDto = { ...first, id: "a3", title: "Added" };
     state = editorReducer(state, {
-      type: "server/sync",
+      type: "reset",
       source: {
         ...source,
-        assignments: [{ ...first, title: "Server first" }, { ...second, title: "Server second" }, added],
+        course: { ...course, title: "Server title" },
+        assignments: [
+          { ...first, title: "Server first" },
+          { ...second, title: "Server second" },
+        ],
+        topics: [],
       },
     });
 
+    expect(state.title).toBe("Server title");
     expect(draftById(state, first.id).title).toBe("Server first");
-    expect(draftById(state, second.id).title).toBe("Local edit");
-    expect(draftById(state, added.id).title).toBe("Added");
+    expect(draftById(state, second.id).title).toBe("Server second");
+    expect(state.topicDrafts).toEqual([]);
   });
 
-  test("a draft removed on the server disappears from local state", () => {
-    const state = editorReducer(createEditorState(source), {
-      type: "server/sync",
-      source: { ...source, assignments: [first] },
-    });
+  test("reset keeps the saving flag while a save refreshes", () => {
+    let state = editorReducer(createEditorState(source), { type: "saving/set", saving: true });
+    state = editorReducer(state, { type: "reset", source });
 
-    expect(state.drafts.map((draft) => draft.id)).toEqual([first.id]);
+    expect(state.saving).toBe(true);
   });
 
   test("removing a topic clears it from every draft in one action", () => {
@@ -122,13 +110,4 @@ describe("editorReducer", () => {
     expect(planSave(state.drafts, [{ ...first, id: "server-id", title: "New", topicId: null }]).update).toEqual([]);
   });
 
-  test("reset restores the server snapshot and clears local edits", () => {
-    let state = createEditorState(source);
-    state = editorReducer(state, { type: "details/title", value: "Local title" });
-    state = editorReducer(state, { type: "draft/remove", key: second.id });
-    state = editorReducer(state, { type: "reset", source });
-
-    expect(state.title).toBe(course.title);
-    expect(state.drafts.map((draft) => draft.id)).toEqual([first.id, second.id]);
-  });
 });

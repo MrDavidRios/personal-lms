@@ -14,10 +14,12 @@ export default function CourseSharing({
   courseId,
   roles,
   onChanged,
+  disabled = false,
 }: {
   courseId: string;
   roles: Role[];
   onChanged: () => Promise<void>;
+  disabled?: boolean | undefined;
 }) {
   const username = useUsername();
   const [student, setStudent] = useState("");
@@ -95,8 +97,9 @@ export default function CourseSharing({
               placeholder="username"
               aria-describedby="student-username-help"
               autoComplete="off"
+              disabled={disabled}
             />
-            <Button type="submit" disabled={busy || !student.trim()}>
+            <Button type="submit" disabled={busy || disabled || !student.trim()}>
               <UserPlus /> Add
             </Button>
           </form>
@@ -121,7 +124,7 @@ export default function CourseSharing({
                 size="sm"
                 className="shrink-0"
                 onClick={joinAsStudent}
-                disabled={joining}
+                disabled={joining || disabled}
               >
                 Join as a student
               </Button>
