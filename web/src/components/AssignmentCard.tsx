@@ -184,46 +184,98 @@ function AssignmentCard({
               onChange={(e) => set("description", e.target.value)}
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={idFor("link")}>Link</Label>
-              <Input
-                id={idFor("link")}
-                type="url"
-                inputMode="url"
-                placeholder="https://"
-                value={draft.link}
-                onChange={(e) => set("link", e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={idFor("topic")}>Topic</Label>
-              <MenuPicker
-                value={topicValue}
-                onValueChange={(value) => set("topicKey", value === "__none" ? null : value)}
-                options={topicOptions}
-                align="start"
-                contentClassName="w-(--radix-dropdown-menu-trigger-width) min-w-44"
-                trigger={
-                  <Button
-                    id={idFor("topic")}
-                    type="button"
-                    variant="outline"
-                    className="group/topic w-full justify-between gap-2 border-input bg-transparent font-normal"
-                  >
-                    <span className="min-w-0 truncate">
-                      {selectedTopic ? topicTitle(selectedTopic) : "No topic"}
-                    </span>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/topic:rotate-180"
-                    />
-                  </Button>
-                }
-              />
-            </div>
+          <div className="flex flex-col gap-2 sm:w-fit sm:min-w-48">
+            <Label htmlFor={idFor("topic")}>Topic</Label>
+            <MenuPicker
+              value={topicValue}
+              onValueChange={(value) => set("topicKey", value === "__none" ? null : value)}
+              options={topicOptions}
+              align="start"
+              contentClassName="min-w-(--radix-dropdown-menu-trigger-width)"
+              trigger={
+                <Button
+                  id={idFor("topic")}
+                  type="button"
+                  variant="outline"
+                  className="group/topic w-full justify-between gap-2 border-input bg-transparent font-normal"
+                >
+                  <span className="min-w-0 truncate">
+                    {selectedTopic ? topicTitle(selectedTopic) : "No topic"}
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/topic:rotate-180"
+                  />
+                </Button>
+              }
+            />
           </div>
         </section>
+
+        {draft.kind !== "reading" && (
+          <fieldset className="rounded-xl border bg-muted/40 p-3">
+            <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Resources</legend>
+            <div className="flex flex-col gap-2">
+              {draft.resources.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Add labeled links such as Notes and Video.
+                </p>
+              ) : (
+                draft.resources.map((resource, index) => (
+                  <div key={index} className="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
+                    <Input
+                      aria-label={`Resource ${index + 1} label`}
+                      placeholder="Notes"
+                      value={resource.label}
+                      onChange={(e) =>
+                        set(
+                          "resources",
+                          draft.resources.map((item, i) =>
+                            i === index ? { ...item, label: e.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                    <Input
+                      type="url"
+                      inputMode="url"
+                      aria-label={`Resource ${index + 1} URL`}
+                      placeholder="https://"
+                      value={resource.url}
+                      onChange={(e) =>
+                        set(
+                          "resources",
+                          draft.resources.map((item, i) =>
+                            i === index ? { ...item, url: e.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove resource ${index + 1}`}
+                      title="Remove resource"
+                      onClick={() => set("resources", draft.resources.filter((_, i) => i !== index))}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </div>
+                ))
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-fit"
+                onClick={() => set("resources", [...draft.resources, { label: "", url: "" }])}
+              >
+                <Plus aria-hidden="true" /> Add resource
+              </Button>
+            </div>
+          </fieldset>
+        )}
 
         <fieldset className="rounded-xl border bg-muted/40 p-3">
           <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-medium">Readings</legend>

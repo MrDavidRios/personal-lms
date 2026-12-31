@@ -95,8 +95,6 @@ describe("parseOcwZip", () => {
     expect(manifest.assignments.map((a) => [a.title, a.kind, a.topicIndex])).toEqual([
       ["Lecture 1: Introduction", "lecture", null],
       ["Lecture 2: Analysis", "lecture", null],
-      ["Lecture 1: Introduction", "lecture", null],
-      ["Lecture 2: Analysis", "lecture", null],
       ["Homework 1", "homework", null],
     ]);
     expect(manifest.assignments.every((a) => a.readingIndexes.length === 0)).toBe(true);
@@ -104,12 +102,24 @@ describe("parseOcwZip", () => {
       {
         title: "Chapter 1",
         description: null,
-        link: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/read1/",
+        resources: [
+          {
+            label: "Resource",
+            url: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/read1/",
+          },
+        ],
       },
     ]);
-    expect(manifest.assignments[0]?.link).toBe(
-      "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/6002_l1/",
-    );
+    expect(manifest.assignments[0]?.resources).toEqual([
+      {
+        label: "Notes",
+        url: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/6002_l1/",
+      },
+      {
+        label: "Video",
+        url: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/lecture-1/",
+      },
+    ]);
     expect(manifest.assignments[0]?.description).toBe("Topics.");
     expect(manifest.assignments[1]?.description).toBeNull();
   });
@@ -123,7 +133,10 @@ describe("parseOcwZip", () => {
     });
     const { manifest } = parseOcwZip(zip);
     expect(manifest.topics).toEqual([]);
-    expect(manifest.assignments.filter((a) => a.link?.includes("/6002_l1/"))).toHaveLength(1);
+    expect(manifest.assignments.filter((a) => a.title === "Lecture 1: Introduction")).toHaveLength(1);
+    expect(
+      manifest.assignments[0]?.resources.some((resource) => resource.url.includes("/6002_l1/")),
+    ).toBe(true);
   });
 
   test("warns about unknown types and missing resources", () => {
@@ -166,21 +179,128 @@ describe("parseOcwZip", () => {
       },
     });
     const { manifest } = parseOcwZip(zip);
-    expect(manifest.readings.map((r) => [r.title, r.link])).toEqual([
+    expect(manifest.readings.map((r) => [r.title, r.resources[0]?.url])).toEqual([
       ["Chapter 1", "https://example.com/foundations.pdf"],
       ["Chapter 2.1&2.2", "https://example.com/foundations.pdf"],
       ["Chapter 3.1–3.3", "https://example.com/foundations.pdf"],
     ]);
-    expect(manifest.readings.every((r) => r.link)).toBe(true);
+    expect(manifest.readings.every((r) => r.resources.length > 0)).toBe(true);
     const byTitle = manifest.assignments.map((a) => [a.title, a.kind, a.readingIndexes]);
     expect(byTitle).toEqual([
       ["Lecture 1: Introduction", "lecture", [0]],
       ["Lecture 2: Analysis", "lecture", [2]],
-      ["Lecture 1: Introduction", "lecture", [0]],
-      ["Lecture 2: Analysis", "lecture", [2]],
       ["Homework 1", "homework", []],
     ]);
-    expect(manifest.topics).toEqual([]);
+    // Session rows become lecture topics; recitation rows do not.
+    expect(manifest.topics).toEqual([
+      { title: "Lecture 1: Introduction" },
+      { title: "Lecture 2: Analysis" },
+    ]);
+    expect(manifest.assignments.map((a) => a.topicIndex)).toEqual([0, 1, null]);
+  });
+
+  test("derives topics from a calendar table and prefers it over readings", () => {
+    const zip = courseZip({
+      "pages/calendar/data.json": {
+        title: "Calendar",
+        content: `
+          <table>
+            <thead><tr><th>LEC #</th><th>TOPICS</th><th>KEY DATES</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Introduction and lumped abstraction</td><td></td></tr>
+              <tr><td>2</td><td>Basic circuit analysis</td><td>Problem set 1 due</td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+      "pages/readings/data.json": {
+        title: "Readings",
+        content: `
+          <table>
+            <thead><tr><th>SES #</th><th>TOPICS</th><th>READINGS</th></tr></thead>
+            <tbody>
+              <tr><td>L1</td><td>Introduction</td><td>Chapter 1</td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+    });
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.topics).toEqual([
+      { title: "Lecture 1: Introduction and lumped abstraction" },
+      { title: "Lecture 2: Basic circuit analysis" },
+    ]);
+    expect(manifest.assignments.map((a) => [a.title, a.topicIndex])).toEqual([
+      ["Lecture 1: Introduction", 0],
+      ["Lecture 2: Analysis", 1],
+      // "Problem set 1 due" in the L2 row pulls Homework 1 into L2's topic.
+      ["Homework 1", 1],
+    ]);
+    // Readings still link to their lecture through the session table.
+    const lecture1 = manifest.assignments.find(
+      (a) => a.title === "Lecture 1: Introduction" && a.readingIndexes.length > 0,
+    );
+    expect(lecture1?.readingIndexes).toEqual([0]);
+  });
+
+  test("skips session rows with no matching lecture resource", () => {
+    const zip = courseZip({
+      "pages/calendar/data.json": {
+        title: "Calendar",
+        content: `
+          <table>
+            <thead><tr><th>LEC #</th><th>TOPICS</th><th>KEY DATES</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Introduction</td><td></td></tr>
+              <tr><td>3</td><td>Missing lecture</td><td></td></tr>
+              <tr><td>R1</td><td>Recitation</td><td></td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+    });
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.topics).toEqual([{ title: "Lecture 1: Introduction" }]);
+    expect(manifest.assignments.map((a) => a.topicIndex)).toEqual([0, null, null]);
+  });
+
+  test("assigns an assessment to the recitation's lecture when it is due there", () => {
+    const zip = courseZip({
+      "pages/calendar/data.json": {
+        title: "Calendar",
+        content: `
+          <table>
+            <thead><tr><th>LEC #</th><th>TOPICS</th><th>KEY DATES</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Introduction</td><td></td></tr>
+              <tr><td>R1</td><td>Recitation</td><td>Homework 1 due</td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+    });
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.topics).toEqual([{ title: "Lecture 1: Introduction" }]);
+    expect(manifest.assignments.find((a) => a.title.trim() === "Homework 1")?.topicIndex).toBe(0);
+  });
+
+  test("ignores handout-only key dates and unrecognized assessments", () => {
+    const zip = courseZip({
+      "pages/calendar/data.json": {
+        title: "Calendar",
+        content: `
+          <table>
+            <thead><tr><th>LEC #</th><th>TOPICS</th><th>KEY DATES</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Introduction</td><td>Homework 1 out</td></tr>
+              <tr><td>2</td><td>Analysis</td><td>Homework 2 due</td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+    });
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.assignments.find((a) => a.title.trim() === "Homework 1")?.topicIndex).toBeNull();
   });
 
   test("rejects a file that is not an OCW course ZIP", () => {

@@ -195,7 +195,7 @@ test("a lecture card nests its linked reading as editable child content", () => 
     key: "r1",
     id: "r1",
     title: "Chapter 1",
-    link: "https://example.com/chapter-1",
+    resources: [{ label: "Resource", url: "https://example.com/chapter-1" }],
     description: "Read before class",
   };
   const props = {

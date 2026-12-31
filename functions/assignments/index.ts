@@ -36,7 +36,7 @@ function toPublic(
         id: row.id,
         title: row.title,
         description: row.description,
-        link: row.link,
+        resources: row.resources,
         kind: row.kind,
         startDate: row.startDate?.toISOString() ?? null,
         dueDate: row.dueDate?.toISOString() ?? null,

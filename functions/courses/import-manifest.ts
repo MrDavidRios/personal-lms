@@ -10,13 +10,13 @@ export type ParsedManifest = {
     readings: {
         title: string;
         description: string | null;
-        link: string | null;
+        resources: { label: string; url: string }[];
     }[];
     assignments: {
         title: string;
         kind: "lecture" | "homework" | "project";
         description: string | null;
-        link: string | null;
+        resources: { label: string; url: string }[];
         topicIndex: number | null;
         readingIndexes: number[];
     }[];
@@ -28,6 +28,8 @@ const MAX_LINK = 2_000;
 const MAX_TOPICS = 100;
 const MAX_ASSIGNMENTS = 2_000;
 const MAX_READINGS = 2_000;
+const MAX_RESOURCES = 20;
+const MAX_RESOURCE_LABEL = 100;
 
 const isHttpUrl = (value: string): boolean => {
     try {
@@ -45,6 +47,12 @@ const nullableTextSchema = (max: number) =>
         .transform((value) => (value === undefined || value === null || value === "" ? null : value));
 const nullableHttpUrlSchema = (max: number) =>
     nullableTextSchema(max).refine((value) => value === null || isHttpUrl(value));
+const httpUrlSchema = (max: number) =>
+    z.string().trim().min(1).max(max).refine(isHttpUrl);
+const resourceSchema = z.object({
+    label: z.string().trim().min(1).max(MAX_RESOURCE_LABEL),
+    url: httpUrlSchema(MAX_LINK),
+});
 
 const rawManifestSchema = z.object({
     title: titleSchema,
@@ -55,13 +63,13 @@ const rawManifestSchema = z.object({
     readings: z.array(z.object({
         title: titleSchema,
         description: nullableTextSchema(MAX_DESCRIPTION),
-        link: nullableHttpUrlSchema(MAX_LINK),
+        resources: z.array(resourceSchema).max(MAX_RESOURCES).optional().default([]),
     })).max(MAX_READINGS).optional().default([]),
     assignments: z.array(z.object({
         title: titleSchema,
         kind: assignmentKindSchema.exclude(["reading"]),
         description: nullableTextSchema(MAX_DESCRIPTION),
-        link: nullableHttpUrlSchema(MAX_LINK),
+        resources: z.array(resourceSchema).max(MAX_RESOURCES).optional().default([]),
         topicIndex: z.number().int().min(0).nullable().optional().transform((value) => value ?? null),
         readingIndexes: z.array(z.number().int().min(0)).max(MAX_READINGS).optional().default([]),
     })).max(MAX_ASSIGNMENTS),
@@ -84,7 +92,7 @@ function errorMessage(issues: z.core.$ZodIssue[]): string {
         if (typeof index !== "number") return "bad readings";
         if (field === "title") return "bad reading title";
         if (field === "description") return "bad reading description";
-        if (field === "link") return "bad reading link";
+        if (field === "resources") return "bad reading resources";
         return "bad readings";
     }
     if (root === "assignments") {
@@ -92,7 +100,7 @@ function errorMessage(issues: z.core.$ZodIssue[]): string {
         if (field === "title") return "bad assignment title";
         if (field === "kind") return "bad kind";
         if (field === "description") return "bad assignment description";
-        if (field === "link") return "bad link";
+        if (field === "resources") return "bad resources";
         if (field === "topicIndex") return "bad topicIndex";
         if (field === "readingIndexes") return "bad readingIndexes";
         return "bad assignments";
@@ -118,7 +126,7 @@ export function parseImportManifest(value: unknown): ParsedManifest | { error: s
     const readings: ParsedManifest["readings"] = manifest.readings.map((reading) => ({
         title: reading.title,
         description: reading.description,
-        link: reading.link,
+        resources: reading.resources,
     }));
 
     const assignments: ParsedManifest["assignments"] = [];
@@ -141,7 +149,7 @@ export function parseImportManifest(value: unknown): ParsedManifest | { error: s
             title: assignment.title,
             kind: assignment.kind,
             description: assignment.description,
-            link: assignment.link,
+            resources: assignment.resources,
             topicIndex,
             readingIndexes,
         });

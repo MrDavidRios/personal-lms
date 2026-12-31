@@ -10,7 +10,7 @@ const valid = {
         {
             title: "Chapter 1",
             description: null,
-            link: null,
+            resources: [],
         },
     ],
     assignments: [
@@ -18,7 +18,7 @@ const valid = {
             title: "Lecture 1: Introduction",
             kind: "lecture",
             description: null,
-            link: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/6002_l1/",
+            resources: [{ label: "Notes", url: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/6002_l1/" }],
             topicIndex: 0,
             readingIndexes: [0],
         },
@@ -26,7 +26,7 @@ const valid = {
             title: "Homework 1",
             kind: "homework",
             description: "Problem set.",
-            link: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/hw1/",
+            resources: [{ label: "Resource", url: "https://ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/resources/hw1/" }],
             topicIndex: 1,
             readingIndexes: [],
         },
@@ -40,7 +40,7 @@ describe("parseImportManifest", () => {
         if ("error" in parsed) return;
         expect(parsed.title).toBe("6.002 Circuits and Electronics");
         expect(parsed.topics).toEqual([{ title: "Lecture Notes" }, { title: "Assignments" }]);
-        expect(parsed.readings).toEqual([{ title: "Chapter 1", description: null, link: null }]);
+        expect(parsed.readings).toEqual([{ title: "Chapter 1", description: null, resources: [] }]);
         expect(parsed.assignments).toHaveLength(2);
         expect(parsed.assignments[0]?.kind).toBe("lecture");
         expect(parsed.assignments[0]?.readingIndexes).toEqual([0]);
@@ -68,16 +68,42 @@ describe("parseImportManifest", () => {
         expect(parsed.thumbnailUrl).toBe("https://ocw.mit.edu/course.jpg");
     });
 
-    test("rejects non-http links and source URLs", () => {
+    test("rejects non-http source URLs", () => {
         expect(parseImportManifest({ ...valid, sourceUrl: "javascript:alert(1)" })).toEqual({
             error: "bad sourceUrl",
         });
+    });
+
+    test("validates resource links on assignments", () => {
         expect(
             parseImportManifest({
                 ...valid,
-                assignments: [{ ...valid.assignments[0], link: "not a url" }],
+                assignments: [{
+                    ...valid.assignments[0],
+                    resources: [{ label: "Notes", url: "javascript:alert(1)" }],
+                }],
             }),
-        ).toEqual({ error: "bad link" });
+        ).toEqual({ error: "bad resources" });
+        expect(
+            parseImportManifest({
+                ...valid,
+                assignments: [{
+                    ...valid.assignments[0],
+                    resources: [{ label: " ", url: "https://example.com/notes" }],
+                }],
+            }),
+        ).toEqual({ error: "bad resources" });
+        const parsed = parseImportManifest({
+            ...valid,
+            assignments: [{
+                ...valid.assignments[0],
+                resources: [{ label: "Notes", url: "https://example.com/notes" }],
+            }],
+        });
+        if ("error" in parsed) throw new Error(parsed.error);
+        expect(parsed.assignments[0]?.resources).toEqual([
+            { label: "Notes", url: "https://example.com/notes" },
+        ]);
     });
 
     test("rejects unknown kinds and standalone readings", () => {
@@ -100,9 +126,13 @@ describe("parseImportManifest", () => {
         expect(
             parseImportManifest({
                 ...valid,
-                readings: [{ title: "Chapter 1", description: null, link: "not a url" }],
+                readings: [{
+                    title: "Chapter 1",
+                    description: null,
+                    resources: [{ label: "Resource", url: "not a url" }],
+                }],
             }),
-        ).toEqual({ error: "bad reading link" });
+        ).toEqual({ error: "bad reading resources" });
         expect(
             parseImportManifest({
                 ...valid,

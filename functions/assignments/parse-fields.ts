@@ -4,7 +4,7 @@ import { parseRemindBefore, type ReminderOptions } from "@shared/reminders";
 import { uuidListSchema, uuidSchema } from "@shared/schemas";
 
 export type AssignmentFieldUpdates = Partial<
-  Pick<NewAssignment, "title" | "kind" | "description" | "link" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore">
+  Pick<NewAssignment, "title" | "kind" | "description" | "resources" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore">
 >;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T|$)/;
@@ -30,6 +30,20 @@ const dateSchema = z.unknown().transform((value, ctx) => {
   return date;
 });
 
+const isHttpUrl = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const resourceSchema = z.object({
+  label: z.string().trim().min(1).max(100),
+  url: z.string().trim().min(1).max(2000).refine(isHttpUrl),
+});
+
 const remindBeforeSchema = z.unknown().transform((value, ctx) => {
   const parsed = parseRemindBefore(value);
   if (!parsed) {
@@ -50,7 +64,7 @@ const AssignmentFieldsSchema = z.object({
   title: z.string().trim().min(1, "bad title").optional(),
   kind: z.enum(["lecture", "reading", "homework", "project"], { error: "bad kind" }).optional(),
   description: z.string().nullable().optional(),
-  link: z.string().nullable().optional(),
+  resources: z.array(resourceSchema).max(20).optional(),
   startDate: dateSchema.optional(),
   dueDate: dateSchema.optional(),
   remindAtStart: z.boolean({ error: "bad remindAtStart" }).optional(),
@@ -63,7 +77,7 @@ const ASSIGNMENT_FIELD_KEYS = new Set<string>([
   "title",
   "kind",
   "description",
-  "link",
+  "resources",
   "startDate",
   "dueDate",
   "remindAtStart",
@@ -96,7 +110,7 @@ export function parseFields(body: unknown): ParsedAssignmentFields | { error: st
   if (data.title !== undefined) fields.title = data.title;
   if (data.kind !== undefined) fields.kind = data.kind;
   if (data.description !== undefined) fields.description = data.description;
-  if (data.link !== undefined) fields.link = data.link;
+  if (data.resources !== undefined) fields.resources = data.resources;
   if (data.startDate !== undefined) fields.startDate = data.startDate;
   if (data.dueDate !== undefined) fields.dueDate = data.dueDate;
   if (data.remindAtStart !== undefined) fields.remindAtStart = data.remindAtStart;

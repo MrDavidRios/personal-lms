@@ -202,7 +202,7 @@ app.post("/courses/import", async (c) => {
                             : topicInternalIds[assignment.topicIndex],
                         title: assignment.title,
                         description: assignment.description,
-                        link: assignment.link,
+                        resources: assignment.resources,
                         kind: assignment.kind,
                         position: index,
                         // Imported items have no dates, so there is nothing to remind about.
@@ -213,7 +213,7 @@ app.post("/courses/import", async (c) => {
                         topicInternalId: null,
                         title: reading.title,
                         description: reading.description,
-                        link: reading.link,
+                        resources: reading.resources,
                         kind: "reading" as const,
                         position: assignmentOffset + index,
                         remindBefore: [],

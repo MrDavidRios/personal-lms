@@ -45,11 +45,18 @@ export type CoursePreviewDto = {
   enrolled: boolean;
 };
 
+// A labeled resource on an assignment. Lectures can carry several
+// modalities at once, e.g. "Notes" and "Video".
+export type AssignmentResource = {
+  label: string;
+  url: string;
+};
+
 export type AssignmentDto = {
   id: string;
   title: string;
   description: string | null;
-  link: string | null;
+  resources: AssignmentResource[];
   kind: AssignmentKind;
   startDate: string | null;
   dueDate: string | null;
@@ -77,14 +84,14 @@ export type OcwImportTopic = {
 export type OcwImportReading = {
   title: string;
   description: string | null;
-  link: string | null;
+  resources: AssignmentResource[];
 };
 
 export type OcwImportAssignment = {
   title: string;
   kind: ParentKind;
   description: string | null;
-  link: string | null;
+  resources: AssignmentResource[];
   // Index into the manifest's topics, or null for uncategorized.
   topicIndex: number | null;
   // Indexes into the manifest's readings: children nested under this item.

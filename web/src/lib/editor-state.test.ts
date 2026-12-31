@@ -16,7 +16,7 @@ const first: AssignmentDto = {
   id: "a1",
   title: "First",
   description: null,
-  link: null,
+  resources: [],
   kind: "homework",
   startDate: null,
   dueDate: null,

@@ -46,11 +46,17 @@ export const topicSchema = z.object({
   title: z.string(),
   position: z.number().int(),
 });
+export const assignmentResourceSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+});
 export const assignmentDtoSchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().nullable(),
-  link: z.string().nullable(),
+  // Optional for compatibility with older function deployments that predate
+  // assignment resources; the client fills the default locally.
+  resources: z.array(assignmentResourceSchema).optional().default([]),
   kind: assignmentKindSchema,
   startDate: z.string().nullable(),
   dueDate: z.string().nullable(),

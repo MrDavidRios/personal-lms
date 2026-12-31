@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
-    bigint, boolean, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
+    bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import {
     ASSIGNMENT_KINDS,
     ROLES,
+    type AssignmentResource,
     type ReminderBefore,
 } from "@shared/model";
 
@@ -83,7 +84,9 @@ export const assignments = pgTable("assignments", {
         .references(() => topics.internalId, { onDelete: "set null" }),
     title: text("title").notNull(),
     description: text("description"),
-    link: text("link"),
+    // Labeled links such as Notes and Video for lectures.
+    resources: jsonb("resources").$type<AssignmentResource[]>()
+        .notNull().default(sql`'[]'::jsonb`),
     kind: text("kind", { enum: ASSIGNMENT_KINDS }).notNull(),
     startDate: timestamp("start_date", { withTimezone: true }),
     dueDate: timestamp("due_date", { withTimezone: true }),

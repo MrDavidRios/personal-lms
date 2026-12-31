@@ -6,7 +6,7 @@ import type { AssignmentDto, CourseDto, TopicDto } from "@shared/model";
 
 const base = {
   description: null,
-  link: null,
+  resources: [],
   startDate: null,
   dueDate: null,
   remindAtStart: false,
@@ -58,4 +58,71 @@ test("readings render inside their parent and do not add to completion counts", 
   // No standalone reading card or kind badge.
   expect(html).not.toContain(">reading</");
   expect(html.match(/data-slot="card"/g)).toHaveLength(1);
+});
+
+test("highlights the next incomplete item and expands only its section", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        { ...lecture, id: "a1", title: "Lecture 1", topicId: "t1", state: "complete", readingIds: [] },
+        { ...lecture, id: "a2", title: "Lecture 2", topicId: "t1", readingIds: [] },
+        { ...lecture, id: "a3", title: "Lecture 3", topicId: "t2", readingIds: [] },
+      ],
+      topics: [
+        { id: "t1", title: "Week 1", position: 0 },
+        { id: "t2", title: "Week 2", position: 1 },
+      ],
+    }),
+  );
+
+  expect(html).toContain("Up next");
+  expect(html).toContain("Lecture 2");
+  expect(html).toContain("1 of 3 completed");
+  expect(html).toContain("33%");
+  expect(html).toContain("1/2");
+  expect(html).toContain("0/1");
+  // Week 2 is collapsed, so its item is not rendered until the student opens it.
+  expect(html).not.toContain("Lecture 3");
+  expect(html).toContain('aria-expanded="true"');
+  expect(html).toContain('aria-expanded="false"');
+});
+
+test("renders combined lecture modalities as labeled resource links", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        {
+          ...lecture,
+          readingIds: [],
+          resources: [
+            { label: "Notes", url: "https://example.com/notes" },
+            { label: "Video", url: "https://example.com/video" },
+          ],
+        },
+      ],
+      topics,
+    }),
+  );
+
+  expect(html).toContain("Notes");
+  expect(html).toContain("Video");
+  expect(html).toContain("https://example.com/notes");
+  expect(html).toContain("https://example.com/video");
+  expect(html).not.toContain("Open resource");
+});
+
+test("shows an all-caught-up state instead of an up-next item", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [{ ...lecture, state: "complete" }],
+      topics,
+    }),
+  );
+
+  expect(html).toContain("All caught up");
+  expect(html).not.toContain("Up next");
+  expect(html).toContain("100%");
 });

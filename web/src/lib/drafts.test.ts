@@ -19,7 +19,7 @@ const saved: AssignmentDto = {
   id: "a1",
   title: "Chapter 1",
   description: null,
-  link: null,
+  resources: [],
   kind: "reading",
   startDate: "2026-12-01T15:00:00.000Z",
   dueDate: "2026-12-05T15:00:00.000Z",
@@ -61,11 +61,10 @@ describe("newDraft", () => {
 
 describe("toFields", () => {
   test("trims the title and turns blank text into null", () => {
-    const d = { ...toDraft(saved), title: "  Chapter 2 ", description: "  ", link: "" };
+    const d = { ...toDraft(saved), title: "  Chapter 2 ", description: "  " };
     const f = toFields(d);
     expect(f.title).toBe("Chapter 2");
     expect(f.description).toBeNull();
-    expect(f.link).toBeNull();
   });
 
   test("includes the topic and sorted reading links", () => {
@@ -90,6 +89,31 @@ describe("toFields", () => {
     expect(f.dueDate).toBeNull();
     expect(f.remindAtStart).toBe(false);
     expect(f.remindBefore).toEqual([]);
+  });
+
+  test("trims resources and drops blank ones", () => {
+    const d = {
+      ...toDraft(saved),
+      kind: "lecture" as const,
+      resources: [
+        { label: " Notes ", url: " https://example.com/notes " },
+        { label: "", url: "https://example.com/blank-label" },
+        { label: "Blank URL", url: "  " },
+      ],
+    };
+    expect(toFields(d).resources).toEqual([
+      { label: "Notes", url: "https://example.com/notes" },
+    ]);
+  });
+
+  test("readings keep their resource link", () => {
+    const d = {
+      ...toDraft(saved),
+      resources: [{ label: "Resource", url: "https://example.com/notes" }],
+    };
+    expect(toFields(d).resources).toEqual([
+      { label: "Resource", url: "https://example.com/notes" },
+    ]);
   });
 
   test("drops reminders that need a date the draft does not have", () => {

@@ -3,6 +3,7 @@ import {
   type AssignmentDto,
   type AssignmentFields,
   type AssignmentKind,
+  type AssignmentResource,
   type ReminderBefore,
   type TopicDto,
 } from "@shared/model";
@@ -42,7 +43,7 @@ type DraftContent = {
   topicKey: string | null;
   readingIds: string[];
   description: string;
-  link: string;
+  resources: AssignmentResource[];
   startDate: string;
   dueDate: string;
   remindAtStart: boolean;
@@ -92,7 +93,7 @@ export function newDraft(kind: AssignmentKind = "homework", topicKey: string | n
     topicKey: kind === "reading" ? null : topicKey,
     readingIds: [],
     description: "",
-    link: "",
+    resources: [],
     startDate: "",
     dueDate: "",
     remindAtStart: false,
@@ -143,7 +144,7 @@ export function toDraft(a: AssignmentDto): SavedDraft {
     topicKey: a.topicId,
     readingIds: [...a.readingIds].sort(),
     description: a.description ?? "",
-    link: a.link ?? "",
+    resources: a.resources.map((resource) => ({ ...resource })),
     startDate: toLocalInput(a.startDate),
     dueDate: toLocalInput(a.dueDate),
     remindAtStart: a.remindAtStart,
@@ -172,7 +173,9 @@ export function toFields(
       ? []
       : [...new Set(d.readingIds.map(readingIdFor))].sort(),
     description: d.description.trim() || null,
-    link: d.link.trim() || null,
+    resources: d.resources
+      .map((resource) => ({ label: resource.label.trim(), url: resource.url.trim() }))
+      .filter((resource) => resource.label && resource.url),
     startDate,
     dueDate,
     remindAtStart: startDate ? d.remindAtStart : false,
