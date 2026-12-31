@@ -21,19 +21,22 @@ export const REMINDER_OPTIONS = REMINDER_BEFORE_VALUES.map((value) => ({
 }));
 
 // Form state for one assignment. Dates are datetime-local strings ("" = none).
-export type TopicDraft = {
+// A null id means the topic has never been saved; a string id means it exists on
+// the server. Splitting the union keeps update plans free of missing-id checks.
+type TopicDraftContent = {
   key: string; // stable React key, or the saved topic id
-  id?: string;
   title: string;
   position: number;
 };
+export type NewTopicDraft = TopicDraftContent & { id: null };
+export type SavedTopicDraft = TopicDraftContent & { id: string };
+export type TopicDraft = NewTopicDraft | SavedTopicDraft;
 
 // How a draft differs from the saved course: it will be created, or it changed.
 export type DraftStatus = "new" | "edited";
 
-export type Draft = {
+type DraftContent = {
   key: string; // stable React key, also for unsaved drafts
-  id?: string; // set once the assignment exists on the server
   title: string;
   kind: AssignmentKind;
   topicKey: string | null;
@@ -45,6 +48,9 @@ export type Draft = {
   remindAtStart: boolean;
   remindBefore: ReminderBefore[];
 };
+export type NewDraft = DraftContent & { id: null };
+export type SavedDraft = DraftContent & { id: string };
+export type Draft = NewDraft | SavedDraft;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -77,9 +83,10 @@ export function snapToHalfHour(value: string): string {
   return toLocalInput(date.toISOString());
 }
 
-export function newDraft(kind: AssignmentKind = "homework", topicKey: string | null = null): Draft {
+export function newDraft(kind: AssignmentKind = "homework", topicKey: string | null = null): NewDraft {
   return {
     key: crypto.randomUUID(),
+    id: null,
     title: "",
     kind,
     topicKey: kind === "reading" ? null : topicKey,
@@ -93,11 +100,11 @@ export function newDraft(kind: AssignmentKind = "homework", topicKey: string | n
   };
 }
 
-export function newTopicDraft(position: number): TopicDraft {
-  return { key: crypto.randomUUID(), title: "", position };
+export function newTopicDraft(position: number): NewTopicDraft {
+  return { key: crypto.randomUUID(), id: null, title: "", position };
 }
 
-export function toTopicDraft(t: TopicDto): TopicDraft {
+export function toTopicDraft(t: TopicDto): SavedTopicDraft {
   return { key: t.id, id: t.id, title: t.title, position: t.position };
 }
 
@@ -116,7 +123,7 @@ export function applyTopic(
 // the second one linked from drafts that referenced it.
 export function removeDrafts(drafts: Draft[], keys: ReadonlySet<string>): Draft[] {
   const removedReadingIds = new Set(
-    drafts.flatMap((draft) => (keys.has(draft.key) && draft.id !== undefined ? [draft.id] : [])),
+    drafts.flatMap((draft) => (keys.has(draft.key) && draft.id !== null ? [draft.id] : [])),
   );
   return drafts
     .filter((draft) => !keys.has(draft.key))
@@ -127,7 +134,7 @@ export function removeDrafts(drafts: Draft[], keys: ReadonlySet<string>): Draft[
     );
 }
 
-export function toDraft(a: AssignmentDto): Draft {
+export function toDraft(a: AssignmentDto): SavedDraft {
   return {
     key: a.id,
     id: a.id,
@@ -179,26 +186,36 @@ function topicFields(t: TopicDraft) {
 
 export function planTopicSave(drafts: TopicDraft[], saved: TopicDto[]) {
   const savedById = new Map(saved.map((topic) => [topic.id, topic]));
-  const keep = new Set(drafts.map((topic) => topic.id));
-  return {
-    create: drafts.filter((topic) => !topic.id),
-    update: drafts.filter((topic) => {
-      const original = topic.id ? savedById.get(topic.id) : undefined;
-      return original && JSON.stringify(topicFields(topic)) !== JSON.stringify(topicFields(toTopicDraft(original)));
-    }),
-    remove: saved.filter((topic) => !keep.has(topic.id)),
-  };
+  const keep = new Set(drafts.flatMap((topic) => (topic.id === null ? [] : [topic.id])));
+  const create: NewTopicDraft[] = [];
+  const update: SavedTopicDraft[] = [];
+  for (const topic of drafts) {
+    if (topic.id === null) {
+      create.push(topic);
+      continue;
+    }
+    const original = savedById.get(topic.id);
+    if (original && JSON.stringify(topicFields(topic)) !== JSON.stringify(topicFields(toTopicDraft(original)))) {
+      update.push(topic);
+    }
+  }
+  return { create, update, remove: saved.filter((topic) => !keep.has(topic.id)) };
 }
 
 export function planSave(drafts: Draft[], saved: AssignmentDto[]) {
   const savedById = new Map(saved.map((a) => [a.id, a]));
-  const keep = new Set(drafts.map((d) => d.id));
-  return {
-    create: drafts.filter((d) => !d.id),
-    update: drafts.filter((d) => {
-      const original = d.id ? savedById.get(d.id) : undefined;
-      return original && JSON.stringify(toFields(d)) !== JSON.stringify(toFields(toDraft(original)));
-    }),
-    remove: saved.filter((a) => !keep.has(a.id)),
-  };
+  const keep = new Set(drafts.flatMap((draft) => (draft.id === null ? [] : [draft.id])));
+  const create: NewDraft[] = [];
+  const update: SavedDraft[] = [];
+  for (const draft of drafts) {
+    if (draft.id === null) {
+      create.push(draft);
+      continue;
+    }
+    const original = savedById.get(draft.id);
+    if (original && JSON.stringify(toFields(draft)) !== JSON.stringify(toFields(toDraft(original)))) {
+      update.push(draft);
+    }
+  }
+  return { create, update, remove: saved.filter((a) => !keep.has(a.id)) };
 }

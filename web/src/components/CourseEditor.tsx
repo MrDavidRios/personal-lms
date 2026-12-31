@@ -11,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { DropdownMenu, Tabs } from "radix-ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import AssignmentCard from "@/components/AssignmentCard";
 import CourseSharing from "@/components/CourseSharing";
@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { useCourseEditor } from "@/hooks/useCourseEditor";
-import { applySelection } from "@/lib/selection";
+import { IDLE_SELECTION, selectedKeys, selectionReducer } from "@/lib/selection";
 import type { Draft } from "@/lib/drafts";
 import type { AssignmentDto, AssignmentKind, CourseDto, TopicDto } from "@shared/model";
 import { assignmentKindSchema } from "@shared/schemas";
@@ -106,32 +106,21 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
   }, []);
 
   // Bulk selection is scoped to the visible tab: switching tabs clears it so a
-  // hidden card can never be edited by surprise.
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
-  // The last card clicked without Shift; Shift+click extends from it.
-  const anchorRef = useRef<string | null>(null);
+  // hidden card can never be edited by surprise. The reducer owns mode selection,
+  // selected keys, and the anchor last clicked without Shift.
+  const [selection, dispatchSelection] = useReducer(selectionReducer, IDLE_SELECTION);
+  const selecting = selection.mode === "selecting";
 
   const clearSelection = useCallback(() => {
-    setSelecting(false);
-    setSelected(new Set());
-    anchorRef.current = null;
+    dispatchSelection({ type: "clear" });
   }, []);
 
   const selectGroup = useCallback((keys: string[]) => {
-    setSelecting(true);
-    setSelected((current) => new Set([...current, ...keys]));
+    dispatchSelection({ type: "selectGroup", keys });
   }, []);
 
   const toggleGroup = useCallback((keys: string[], select: boolean) => {
-    setSelected((current) => {
-      const next = new Set(current);
-      for (const key of keys) {
-        if (select) next.add(key);
-        else next.delete(key);
-      }
-      return next;
-    });
+    dispatchSelection({ type: "toggleGroup", keys, select });
   }, []);
 
   // Every card of the visible tab, in the order the groups render them, so a
@@ -156,14 +145,9 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
   }, [orderedKeys]);
 
   const selectDraft = useCallback((key: string, select: boolean, range: boolean) => {
-    const anchor = anchorRef.current;
-    setSelecting(true);
-    setSelected((current) => applySelection(current, orderRef.current, key, select, anchor, range));
     // Shift extends an existing run; a plain click — or a Shift+click whose
     // anchor no longer exists — starts a new one at this card.
-    if (!range || anchor === null || !orderRef.current.includes(anchor)) {
-      anchorRef.current = key;
-    }
+    dispatchSelection({ type: "select", order: orderRef.current, key, select, range });
   }, []);
 
   // Cmd/Ctrl+A selects every card of the visible tab. Text fields keep their
@@ -184,8 +168,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
       if (!orderRef.current.length) return;
 
       event.preventDefault();
-      setSelecting(true);
-      setSelected((current) => new Set([...current, ...orderRef.current]));
+      dispatchSelection({ type: "selectAll", order: orderRef.current });
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -195,10 +178,7 @@ export default function CourseEditor({ course, assignments, topics, onSaved, onS
   // Drafts can vanish under the selection: removed one by one, discarded, or
   // replaced by a reload. Only keys that still exist count as selected.
   const draftKeys = useMemo(() => new Set(editor.drafts.map((draft) => draft.key)), [editor.drafts]);
-  const activeSelection = useMemo(
-    () => new Set([...selected].filter((key) => draftKeys.has(key))),
-    [selected, draftKeys],
-  );
+  const activeSelection = useMemo(() => selectedKeys(selection, draftKeys), [selection, draftKeys]);
 
   function renderGroup(id: string, title: string | null, groupDrafts: Draft[]) {
     const allCollapsed = groupDrafts.every((draft) => !isOpen(draft.key));

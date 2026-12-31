@@ -5,8 +5,8 @@ import { EditorSettingsCard } from "@/components/EditorSettingsCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { useAsyncAction } from "@/hooks/useAsyncAction";
 import { api } from "@/lib/api";
-import { errorMessage } from "@/lib/errors";
 import { useUsername } from "@/session";
 import type { Role } from "@shared/model";
 
@@ -21,49 +21,44 @@ export default function CourseSharing({
 }) {
   const username = useUsername();
   const [student, setStudent] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [joining, setJoining] = useState(false);
+  const { run: runCopy } = useAsyncAction({
+    onError: () => toast.error("Could not copy; select the link and copy it manually"),
+  });
+  const { pending: busy, run: runAdd } = useAsyncAction({ fallback: "Could not add student" });
+  const { pending: joining, run: runJoin } = useAsyncAction({ fallback: "Could not join" });
   const link = `${window.location.origin}/courses/${courseId}`;
   const isStudent = roles.includes("student");
 
-  async function copyLink() {
-    try {
+  function copyLink() {
+    void runCopy(async () => {
       await navigator.clipboard.writeText(link);
       toast.success("Link copied");
-    } catch {
-      toast.error("Could not copy; select the link and copy it manually");
-    }
+    });
   }
 
-  async function addStudent(e: SyntheticEvent<HTMLFormElement>) {
+  function addStudent(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const name = student.trim();
     if (!name) return;
-    setBusy(true);
-    try {
-      const { enrolled, roles } = await api.addStudent(username, courseId, name);
-      if (enrolled) toast.success(roles.includes("teacher") ? `${name} is now also a student` : `${name} was added`);
-      else if (roles.includes("student")) toast.success(`${name} is already a student`);
-      else toast.success(`${name} already teaches this course`);
+    void runAdd(async () => {
+      const result = await api.addStudent(username, courseId, name);
+      if (result.enrolled) {
+        toast.success(result.roles.includes("teacher") ? `${name} is now also a student` : `${name} was added`);
+      } else if (result.roles.includes("student")) {
+        toast.success(`${name} is already a student`);
+      } else {
+        toast.success(`${name} already teaches this course`);
+      }
       setStudent("");
-    } catch (err) {
-      toast.error(errorMessage(err, "Could not add student"));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
-  async function joinAsStudent() {
-    setJoining(true);
-    try {
+  function joinAsStudent() {
+    void runJoin(async () => {
       const { joined } = await api.joinCourse(username, courseId);
       toast.success(joined ? "You're now also a student here" : "You're already a student here");
       await onChanged();
-    } catch (err) {
-      toast.error(errorMessage(err, "Could not join"));
-    } finally {
-      setJoining(false);
-    }
+    });
   }
 
   return (
@@ -79,7 +74,7 @@ export default function CourseSharing({
               onFocus={(e) => e.currentTarget.select()}
               className="min-w-0"
             />
-            <Button type="button" variant="outline" size="icon" onClick={() => { void copyLink(); }} aria-label="Copy invite link">
+            <Button type="button" variant="outline" size="icon" onClick={copyLink} aria-label="Copy invite link">
               <Copy />
             </Button>
           </div>
@@ -92,7 +87,7 @@ export default function CourseSharing({
               Use the username of someone who has signed in before.
             </p>
           </div>
-          <form onSubmit={(e) => { void addStudent(e); }} className="flex gap-2">
+          <form onSubmit={addStudent} className="flex gap-2">
             <Input
               id="student-username"
               value={student}
@@ -125,7 +120,7 @@ export default function CourseSharing({
                 variant="outline"
                 size="sm"
                 className="shrink-0"
-                onClick={() => { void joinAsStudent(); }}
+                onClick={joinAsStudent}
                 disabled={joining}
               >
                 Join as a student

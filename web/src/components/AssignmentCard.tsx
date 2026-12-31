@@ -20,13 +20,13 @@ type Props = {
   topics: TopicDraft[];
   /** Every reading draft in the course, shared between its parent items. */
   readings: Draft[];
-  open?: boolean | undefined;
+  open: boolean;
   status?: DraftStatus | undefined;
   /** Whether the editor is in bulk-selection mode. */
   selecting?: boolean | undefined;
   selected?: boolean | undefined;
   onSelect?: ((key: string, selected: boolean, range: boolean) => void) | undefined;
-  onOpenChange?: ((key: string, open: boolean) => void) | undefined;
+  onOpenChange: (key: string, open: boolean) => void;
   onChange: (key: string, draft: Draft) => void;
   onRemove: (key: string) => void;
   onAddReading?: ((parentKey: string) => void) | undefined;
@@ -92,7 +92,7 @@ function AssignmentCard({
   const linkableReadings = readings.filter((reading) => !draft.readingIds.includes(reading.key));
   // Only the collapsed header needs it; the open card already shows the pickers.
   // CourseEditor always controls `open`, so `false` is the reliable collapsed state.
-  const collapsedDue = open === false ? dueLabel(draft.dueDate) : null;
+  const collapsedDue = open ? null : dueLabel(draft.dueDate);
   const topicTitle = (topic: TopicDraft) => topic.title.trim() || "Untitled topic";
   const selectedTopic = draft.topicKey ? topics.find((topic) => topic.key === draft.topicKey) : undefined;
   const topicOptions = [
@@ -144,7 +144,7 @@ function AssignmentCard({
       }
       defaultOpen
       open={open}
-      onOpenChange={onOpenChange && ((next) => onOpenChange(draft.key, next))}
+      onOpenChange={(next) => onOpenChange(draft.key, next)}
       contentClassName="gap-6"
       action={
         <div className="flex min-w-0 items-center gap-2">

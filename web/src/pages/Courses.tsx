@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
+import { useAsyncAction } from "@/hooks/useAsyncAction";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { parseOcwZip } from "@/lib/ocw";
@@ -51,185 +52,191 @@ function CourseThumbnail({ id, url, title }: { id: string; url: string | null; t
   );
 }
 
-export default function CoursesPage() {
-  const username = useUsername();
+type CourseLoadState =
+  | { status: "loading" }
+  | { status: "loaded"; courses: CourseDto[] }
+  | { status: "error"; message: string };
+
+type PageMode = "list" | "creating" | "importing";
+
+function CreateCourseCard({ username, onCancel }: { username: string; onCancel: () => void }) {
   const navigate = useNavigate();
-  useDocumentTitle("Courses");
-  const [courses, setCourses] = useState<CourseDto[] | null>(null);
-  const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importFileName, setImportFileName] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
+  const { pending: busy, run } = useAsyncAction({ fallback: "Could not create course" });
 
-  useEffect(() => {
-    api
-      .listCourses(username)
-      .then(setCourses)
-      .catch((err: unknown) => {
-        toast.error(errorMessage(err, "Could not load courses"));
-        setCourses([]);
-      });
-  }, [username]);
-
-  function cancel() {
-    setCreating(false);
-    setTitle("");
-    setDescription("");
-  }
-
-  async function create(e: SyntheticEvent<HTMLFormElement>) {
+  function submit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!title.trim()) return;
-    setBusy(true);
-    try {
-      const course = await api.createCourse(username, title.trim(), description.trim() || null);
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    void run(async () => {
+      const course = await api.createCourse(username, trimmed, description.trim() || null);
       void navigate(`/courses/${course.id}`);
-    } catch (err) {
-      toast.error(errorMessage(err, "Could not create course"));
-      setBusy(false);
-    }
+    });
   }
 
-  function cancelImport() {
-    setImporting(false);
-    setImportFileName(null);
-    setImportError(null);
-  }
+  return (
+    <Card className="max-w-xl">
+      <CardHeader>
+        <CardTitle>New course</CardTitle>
+        <CardDescription>You'll be its teacher. You can invite students once it exists.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="course-title">Title</Label>
+            <Input id="course-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="course-description">Description</Label>
+            <Textarea
+              id="course-description"
+              className="max-h-[180px] resize-none overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="submit" disabled={busy || !title.trim()}>
+              Create course
+            </Button>
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ImportCourseCard({ username, onCancel }: { username: string; onCancel: () => void }) {
+  const navigate = useNavigate();
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { pending: busy, run } = useAsyncAction({
+    onError: (err) => {
+      setError(errorMessage(err, "Could not import this course ZIP"));
+      setFileName(null);
+    },
+  });
 
   // The OCW course ZIP is parsed in the browser; the server only stores the
   // prepared outline, so one bad ZIP never leaves a half-imported course.
-  async function importZip(file: File) {
-    setBusy(true);
-    setImportFileName(file.name);
-    setImportError(null);
-    try {
+  function importZip(file: File) {
+    setFileName(file.name);
+    setError(null);
+    void run(async () => {
       const { manifest, warnings } = parseOcwZip(new Uint8Array(await file.arrayBuffer()));
       const course = await api.importCourse(username, manifest);
       for (const warning of warnings) toast.warning(warning);
       const itemCount = manifest.assignments.length + manifest.readings.length;
       toast.success(`Imported ${manifest.topics.length} topics and ${itemCount} items`);
       void navigate(`/courses/${course.id}`);
-    } catch (err) {
-      setImportError(errorMessage(err, "Could not import this course ZIP"));
-      setImportFileName(null);
-      setBusy(false);
-    }
+    });
   }
 
-  function handleZip(file: File) {
-    void importZip(file);
-  }
+  return (
+    <Card className="max-w-xl">
+      <CardHeader>
+        <CardTitle>Import from MIT OpenCourseWare</CardTitle>
+        <CardDescription>
+          On the OCW course page, choose <span className="font-medium">Download course</span> to save
+          its ZIP, then choose that file here. Lectures, assignments, labs, and exams become topics
+          and assignments you can track.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="ocw-zip">Course ZIP</Label>
+            <FileDropzone
+              id="ocw-zip"
+              accept=".zip,application/zip"
+              disabled={busy}
+              title="Drop a course ZIP here, or click to browse"
+              hint="MIT OpenCourseWare export · .zip"
+              onFile={importZip}
+            />
+          </div>
+          {busy && (
+            <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+              <span className="truncate">Importing {fileName ?? "course"}…</span>
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function CoursesPage() {
+  const username = useUsername();
+  useDocumentTitle("Courses");
+  const [load, setLoad] = useState<CourseLoadState>({ status: "loading" });
+  const [mode, setMode] = useState<PageMode>("list");
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listCourses(username)
+      .then((courses) => {
+        if (!cancelled) setLoad({ status: "loaded", courses });
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const message = errorMessage(err, "Could not load courses");
+        toast.error(message);
+        setLoad({ status: "error", message });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
 
   return (
     <Page>
       <div className="flex min-h-full flex-col gap-6">
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold">Courses</h1>
-          {!creating && !importing && (
+          {mode === "list" && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => setImporting(true)}>
+              <Button variant="outline" onClick={() => setMode("importing")}>
                 <Upload /> Import from MIT OCW
               </Button>
-              <Button onClick={() => setCreating(true)}>
+              <Button onClick={() => setMode("creating")}>
                 <Plus /> New course
               </Button>
             </div>
           )}
         </div>
 
-        {creating && (
-          <Card className="max-w-xl">
-            <CardHeader>
-              <CardTitle>New course</CardTitle>
-              <CardDescription>You'll be its teacher. You can invite students once it exists.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={(e) => { void create(e); }} className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="course-title">Title</Label>
-                  <Input
-                    id="course-title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    autoFocus
-                  />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="course-description">Description</Label>
-                  <Textarea
-                    id="course-description"
-                    className="max-h-[180px] resize-none overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button type="submit" disabled={busy || !title.trim()}>
-                    Create course
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={cancel} disabled={busy}>
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-        )}
+        {mode === "creating" && <CreateCourseCard username={username} onCancel={() => setMode("list")} />}
+        {mode === "importing" && <ImportCourseCard username={username} onCancel={() => setMode("list")} />}
 
-        {importing && (
-          <Card className="max-w-xl">
-            <CardHeader>
-              <CardTitle>Import from MIT OpenCourseWare</CardTitle>
-              <CardDescription>
-                On the OCW course page, choose <span className="font-medium">Download course</span> to save
-                its ZIP, then choose that file here. Lectures, assignments, labs, and exams become topics
-                and assignments you can track.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="ocw-zip">Course ZIP</Label>
-                  <FileDropzone
-                    id="ocw-zip"
-                    accept=".zip,application/zip"
-                    disabled={busy}
-                    title="Drop a course ZIP here, or click to browse"
-                    hint="MIT OpenCourseWare export · .zip"
-                    onFile={handleZip}
-                  />
-                </div>
-                {busy && (
-                  <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
-                    <span className="truncate">Importing {importFileName ?? "course"}…</span>
-                  </p>
-                )}
-                {importError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {importError}
-                  </p>
-                )}
-                <div className="flex items-center gap-2">
-                  <Button type="button" variant="ghost" onClick={cancelImport} disabled={busy}>
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        {load.status === "loading" && <LoadingState label="Loading courses…" className="flex-1" />}
+        {load.status === "error" && (
+          <p role="alert" className="text-sm text-destructive">
+            {load.message}
+          </p>
         )}
-
-        {courses === null && <LoadingState label="Loading courses…" className="flex-1" />}
-        {courses?.length === 0 && !creating && !importing && (
+        {load.status === "loaded" && load.courses.length === 0 && mode === "list" && (
           <p className="text-muted-foreground">No courses yet. Create one to get started.</p>
         )}
-        {courses && courses.length > 0 && (
+        {load.status === "loaded" && load.courses.length > 0 && (
           <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(18rem,1fr))]">
-            {courses.map((course) => (
+            {load.courses.map((course) => (
               <Link key={course.id} to={`/courses/${course.id}`}>
                 <Card className="h-full gap-0 overflow-hidden p-0 transition-colors hover:bg-muted/50">
                   <CourseThumbnail id={course.id} url={course.thumbnailUrl} title={course.title} />

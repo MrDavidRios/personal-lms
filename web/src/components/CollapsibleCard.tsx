@@ -3,7 +3,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
 
-type Props = {
+type BaseProps = {
   title?: ReactNode | undefined;
   // Editable title rendered in the header instead of plain text. Interactive
   // content cannot live inside the header button, so supplying this swaps the
@@ -13,14 +13,21 @@ type Props = {
   meta?: ReactNode | undefined;
   description?: ReactNode | undefined;
   action?: ReactNode | undefined;
-  open?: boolean | undefined;
-  onOpenChange?: ((open: boolean) => void) | undefined;
   defaultOpen?: boolean | (() => boolean);
   /** When false the card is a static panel: no toggle, no chevron, body always shown. */
   collapsible?: boolean;
   children: ReactNode;
   contentClassName?: string | undefined;
 };
+
+// Controlled cards own their open state; uncontrolled cards must not pass a
+// change handler without a matching value. This keeps the two contracts from
+// being mixed accidentally.
+type Props = BaseProps &
+  (
+    | { open: boolean; onOpenChange?: ((open: boolean) => void) | undefined }
+    | { open?: undefined; onOpenChange?: undefined }
+  );
 
 const chevron = (open: boolean) => (
   <ChevronRight
