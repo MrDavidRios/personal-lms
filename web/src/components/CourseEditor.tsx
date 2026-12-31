@@ -113,7 +113,7 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
   const unlinkedReadings = readings.filter((reading) => !linkedReadingKeys.has(reading.key));
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const isOpen = (key: string) => !collapsed.has(key);
+  const isOpen = useCallback((key: string) => !collapsed.has(key), [collapsed]);
 
   const setDraftOpen = useCallback((key: string, open: boolean) => {
     setCollapsed((current) => {
