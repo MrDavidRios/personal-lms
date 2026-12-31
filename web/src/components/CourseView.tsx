@@ -582,9 +582,7 @@ export default function CourseView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="font-heading text-base font-medium">{nextAssignment.title}</p>
-                  <span className="text-xs text-muted-foreground uppercase">
-                    {nextAssignment.kind}
-                  </span>
+                  <KindIcon kind={nextAssignment.kind} />
                 </div>
                 {nextAssignment.resources.length > 0 && (
                   <div className="flex flex-wrap gap-2">
