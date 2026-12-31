@@ -59,12 +59,12 @@ test("readings render inside their parent and do not add to completion counts", 
   expect(html).toContain("0 of 1 completed");
   expect(html).toContain("Chapter 1");
   expect(html).toContain("Read before class");
-  // No standalone reading card or kind badge.
+  // No standalone reading row or kind label.
   expect(html).not.toContain(">reading</");
-  expect(html.match(/data-slot="card"/g)).toHaveLength(1);
+  expect(html.match(/<h3/g)).toHaveLength(1);
 });
 
-test("highlights the next incomplete item and expands only its section", () => {
+test("lists every unit in the sidebar tree and renders all units in the content", () => {
   const html = renderToStaticMarkup(
     createElement(CourseView, {
       course,
@@ -86,10 +86,12 @@ test("highlights the next incomplete item and expands only its section", () => {
   expect(html).toContain("33%");
   expect(html).toContain("1/2");
   expect(html).toContain("0/1");
-  // Week 2 is collapsed, so its item is not rendered until the student opens it.
-  expect(html).not.toContain("Lecture 3");
-  expect(html).toContain('aria-expanded="true"');
-  expect(html).toContain('aria-expanded="false"');
+  // Every unit renders openly; navigation lives in the sidebar tree.
+  expect(html).toContain("Lecture 3");
+  expect(html).toContain('href="#unit-t1"');
+  expect(html).toContain('href="#unit-t2"');
+  expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+  expect(html).toContain('aria-label="Course units"');
 });
 
 test("renders combined lecture modalities as labeled resource links", () => {
@@ -156,6 +158,10 @@ test("exams list the units and lectures they cover", () => {
 
   expect(html).toContain("Covers units: Unit 1: Circuits, Unit 2: Signals");
   expect(html).toContain("Covers lectures: Lecture 1");
+  // Exams live in their own tab and are counted separately from unit progress.
+  expect(html).toContain('role="tablist"');
+  expect(html).toContain('id="course-panel-exams"');
+  expect(html).toContain("0/1");
 });
 
 test("hidden assignments are omitted from the student view", () => {
