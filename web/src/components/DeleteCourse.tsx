@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EditorSettingsCard } from "@/components/EditorSettingsCard";
 import { Button } from "@/components/ui/Button";
+import { useAsyncAction } from "@/hooks/useAsyncAction";
 import { api } from "@/lib/api";
-import { errorMessage } from "@/lib/errors";
 import { useUsername } from "@/session";
 
 /** Teacher-only destructive action shown in the course editor sidebar. */
@@ -14,20 +14,16 @@ export default function DeleteCourse({ courseId, title }: { courseId: string; ti
   const username = useUsername();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, run } = useAsyncAction({ fallback: "Could not delete course" });
   const name = title.trim() || "Untitled course";
 
-  async function remove() {
-    setBusy(true);
-    try {
+  function remove() {
+    void run(async () => {
       await api.deleteCourse(username, courseId);
       setOpen(false);
       toast.success(`Deleted “${name}”`);
       void navigate("/", { replace: true });
-    } catch (err) {
-      toast.error(errorMessage(err, "Could not delete course"));
-      setBusy(false);
-    }
+    });
   }
 
   return (
@@ -50,7 +46,7 @@ export default function DeleteCourse({ courseId, title }: { courseId: string; ti
         confirmLabel="Delete course"
         busyLabel="Deleting…"
         busy={busy}
-        onConfirm={() => void remove()}
+        onConfirm={remove}
       />
     </>
   );

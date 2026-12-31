@@ -90,10 +90,15 @@ export default function CoursePage({ id }: { id: string }) {
           <JoinPreview preview={state.preview} onJoined={() => { void refresh(); }} />
         </Page>
       );
-    case "member":
+    case "member": {
+      const assignments = state.assignments.status === "ok" ? state.assignments.data : [];
+      const topics = state.topics.status === "ok" ? state.topics.data : [];
+      const errors = [state.assignments, state.topics].flatMap((section) =>
+        section.status === "error" ? [section.message] : [],
+      );
       return (
         <div className="flex h-full min-h-0 flex-col">
-          {[state.assignmentsError, state.topicsError].filter(Boolean).map((error) => (
+          {errors.map((error) => (
             <p key={error} className="shrink-0 px-4 pt-4 text-sm text-destructive sm:px-6 lg:px-8">
               {error}
             </p>
@@ -101,15 +106,16 @@ export default function CoursePage({ id }: { id: string }) {
           <div className="min-h-0 flex-1">
             <CourseMember
               course={state.course}
-              assignments={state.assignments}
-              topics={state.topics}
+              assignments={assignments}
+              topics={topics}
               onSaved={refresh}
-              onSetProgress={(assignmentId, state) => {
-                void setProgress(assignmentId, state);
+              onSetProgress={(assignmentId, nextState) => {
+                void setProgress(assignmentId, nextState);
               }}
             />
           </div>
         </div>
       );
+    }
   }
 }

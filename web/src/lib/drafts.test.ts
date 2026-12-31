@@ -37,7 +37,7 @@ describe("newDraft", () => {
     const d = newDraft();
     expect(d.kind).toBe("homework");
     expect(d.remindBefore).toEqual(["24h"]);
-    expect(d.id).toBeUndefined();
+    expect(d.id).toBeNull();
   });
 
   test("uses the kind of the active tab", () => {
