@@ -477,16 +477,16 @@ export default function CourseView({
     <div className="flex h-full min-h-0 overflow-hidden">
       <aside className="hidden w-72 shrink-0 flex-col overflow-y-auto border-r border-border bg-card lg:flex">
         <div className="border-b p-4">
-          <div className="flex items-start gap-3 rounded-lg border-l-4 border-primary bg-accent/50 p-3">
+          <div className="flex flex-col gap-3 rounded-lg border-l-4 border-primary bg-accent/50 p-3">
             {course.thumbnailUrl ? (
               <img
                 src={course.thumbnailUrl}
                 alt=""
-                className="size-10 shrink-0 rounded-full object-cover"
+                className="aspect-video w-full rounded-md object-cover"
               />
             ) : (
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/20 text-primary">
-                <BookOpen aria-hidden="true" className="size-5" />
+              <span className="grid aspect-video w-full place-items-center rounded-md bg-primary/15 text-primary">
+                <BookOpen aria-hidden="true" className="size-8" />
               </span>
             )}
             <div className="min-w-0">
