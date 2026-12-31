@@ -337,6 +337,66 @@ describe("parseOcwZip", () => {
     const { manifest } = parseOcwZip(zip);
     expect(manifest.units).toEqual([{ title: "Introduction" }]);
     expect(manifest.assignments.find((a) => a.title.trim() === "Homework 1")?.unitIndex).toBe(0);
+    expect(manifest.assignments.map((a) => a.title.trim())).toEqual([
+      "Lecture 1: Introduction",
+      "Homework 1",
+      "Lecture 2: Analysis",
+    ]);
+  });
+
+  test("interleaves assessments at their due lecture within each unit", () => {
+    const calendarRows = [
+      "<tr><td>L1</td><td>First</td><td></td></tr>",
+      "<tr><td>R1</td><td>Recitation</td><td>Homework 1 due</td></tr>",
+      "<tr><td>L2</td><td>Second</td><td></td></tr>",
+      "<tr><td>Q1</td><td>Quiz 1</td><td></td></tr>",
+      "<tr><td>L3</td><td>Third</td><td></td></tr>",
+      "<tr><td>R3</td><td>Recitation</td><td>Homework 3 due</td></tr>",
+      "<tr><td>L4</td><td>Fourth</td><td></td></tr>",
+    ].join("");
+    const overrides: Record<string, unknown> = {
+      "pages/calendar/data.json": {
+        title: "Calendar",
+        content: `<table><thead><tr><th>SES #</th><th>TOPICS</th><th>KEY DATES</th></tr></thead><tbody>${calendarRows}</tbody></table>`,
+      },
+      "pages/lecture-notes/data.json": {
+        title: "Lecture Notes",
+        content: [1, 2, 3, 4]
+          .map((i) => `<a href="../../resources/l${i}/index.html">PDF</a>`)
+          .join(""),
+      },
+      "pages/assignments/data.json": {
+        title: "Assignments",
+        content: [1, 3]
+          .map((i) => `<a href="../../resources/hw${i}/index.html">PDF</a>`)
+          .join(""),
+      },
+      "video_galleries/video-lectures/data.json": { title: "Video Lectures", content: "<p></p>" },
+    };
+    for (const i of [1, 2, 3, 4]) {
+      overrides[`resources/l${i}/data.json`] = {
+        title: `Lecture ${i}: Subject ${i}`,
+        description: "",
+        learning_resource_types: ["Lecture Notes"],
+      };
+    }
+    for (const i of [1, 3]) {
+      overrides[`resources/hw${i}/data.json`] = {
+        title: `Homework ${i}`,
+        description: "",
+        learning_resource_types: ["Problem Sets"],
+      };
+    }
+    const { manifest } = parseOcwZip(courseZip(overrides));
+    expect(manifest.units).toHaveLength(2);
+    expect(manifest.assignments.map((a) => a.title.trim())).toEqual([
+      "Lecture 1: Subject 1",
+      "Homework 1",
+      "Lecture 2: Subject 2",
+      "Lecture 3: Subject 3",
+      "Homework 3",
+      "Lecture 4: Subject 4",
+    ]);
   });
 
   test("ignores handout-only key dates and unrecognized assessments", () => {

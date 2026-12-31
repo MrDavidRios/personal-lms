@@ -608,11 +608,18 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
       title: unitTitle(first !== undefined ? lectureSubjects.get(first) ?? "" : "", group),
     };
   });
+  // Where each item belongs on the course timeline: a lecture's own number,
+  // or the lecture session where an assessment is due. Sorting by this anchor
+  // interleaves homeworks and exams between the lectures they check in on,
+  // instead of leaving every assessment after the unit's lectures.
+  const checkpointByAssignment = new Map<OcwImportAssignment, number>();
   for (const assignment of assignments) {
     if (assignment.kind !== "lecture") continue;
     const match = /^Lecture\s+(\d+)\b/i.exec(assignment.title);
     const lecture = match?.[1] !== undefined ? Number(match[1]) : null;
-    if (lecture !== null) assignment.unitIndex = unitIndexByLecture.get(lecture) ?? null;
+    if (lecture === null) continue;
+    assignment.unitIndex = unitIndexByLecture.get(lecture) ?? null;
+    checkpointByAssignment.set(assignment, lecture);
   }
 
   // Calendar key dates ("Homework 1 due", "Quiz 1") pull assessments into the
@@ -634,10 +641,34 @@ export function parseOcwZip(zip: Uint8Array): OcwImportPreview {
         if (/\bout\b/.test(entry) && !/\bdue\b/.test(entry)) continue;
         for (const { assignment, key } of assessments) {
           if (assignment.unitIndex !== null) continue;
-          if (entryMentionsAssessment(key, entry)) assignment.unitIndex = unitIndex;
+          if (entryMentionsAssessment(key, entry)) {
+            assignment.unitIndex = unitIndex;
+            checkpointByAssignment.set(assignment, row.lecture);
+          }
         }
       }
     }
+  }
+
+  // Units own the display order, and within a unit items follow the timeline.
+  // Courses without derived units keep the section order the manifest had.
+  if (derivedUnits.length > 0) {
+    const ordered = assignments
+      .map((assignment, index) => ({ assignment, index }))
+      .sort((a, b) => {
+        const unitA = a.assignment.unitIndex ?? Infinity;
+        const unitB = b.assignment.unitIndex ?? Infinity;
+        if (unitA !== unitB) return unitA - unitB;
+        const checkpointA = checkpointByAssignment.get(a.assignment) ?? Infinity;
+        const checkpointB = checkpointByAssignment.get(b.assignment) ?? Infinity;
+        if (checkpointA !== checkpointB) return checkpointA - checkpointB;
+        const lectureRankA = a.assignment.kind === "lecture" ? 0 : 1;
+        const lectureRankB = b.assignment.kind === "lecture" ? 0 : 1;
+        if (lectureRankA !== lectureRankB) return lectureRankA - lectureRankB;
+        return a.index - b.index;
+      })
+      .map((item) => item.assignment);
+    assignments.splice(0, assignments.length, ...ordered);
   }
 
   if (!assignments.length && !readings.length) {
