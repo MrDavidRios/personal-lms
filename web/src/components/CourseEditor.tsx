@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
+import { useBottomBarRef } from "@/hooks/useBottomBar";
 import { useCourseEditor } from "@/hooks/useCourseEditor";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { unitLabel } from "@/lib/units";
@@ -78,6 +79,7 @@ type Props = {
 // Teacher view. State and persistence are handled by useCourseEditor.
 export default function CourseEditor({ course, assignments, units, onSaved, onSwitchView }: Props) {
   const editor = useCourseEditor({ course, assignments, units, onSaved });
+  const bottomBarRef = useBottomBarRef();
   const [activeKind, setActiveKind] = useState<AssignmentKind>(
     () => TABS.find((tab) => assignments.some((assignment) => assignment.kind === tab.kind))?.kind ?? "homework",
   );
@@ -437,7 +439,7 @@ export default function CourseEditor({ course, assignments, units, onSaved, onSw
         </fieldset>
       </div>
 
-      <footer className="flex shrink-0 flex-col border-t bg-background px-4 py-3 sm:px-6 lg:px-8">
+      <footer ref={bottomBarRef} className="flex shrink-0 flex-col border-t bg-background px-4 py-3 sm:px-6 lg:px-8">
         {selecting && (
           <div
             role="region"

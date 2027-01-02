@@ -23,6 +23,7 @@ const first: AssignmentDto = {
   remindAtStart: false,
   remindBefore: [],
   hidden: false,
+  extra: false,
   position: 0,
   unitId: "t1",
   unitIds: [],

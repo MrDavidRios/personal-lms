@@ -53,6 +53,7 @@ type DraftContent = {
   remindAtStart: boolean;
   remindBefore: ReminderBefore[];
   hidden: boolean;
+  extra: boolean;
 };
 export type NewDraft = DraftContent & { id: null };
 export type SavedDraft = DraftContent & { id: string };
@@ -111,6 +112,7 @@ export function newDraft(
     remindAtStart: false,
     remindBefore: kind === "reading" ? [] : ["24h"],
     hidden: false,
+    extra: false,
   };
 }
 
@@ -170,6 +172,7 @@ export function toDraft(a: AssignmentDto): SavedDraft {
     remindAtStart: a.remindAtStart,
     remindBefore: a.remindBefore,
     hidden: a.hidden,
+    extra: a.extra,
   };
 }
 
@@ -208,6 +211,7 @@ export function toFields(
     remindAtStart: startDate ? d.remindAtStart : false,
     remindBefore: dueDate ? REMINDER_BEFORE_VALUES.filter((v) => d.remindBefore.includes(v)) : [],
     hidden: isReading ? false : d.hidden,
+    extra: isReading ? false : d.extra,
   };
 }
 

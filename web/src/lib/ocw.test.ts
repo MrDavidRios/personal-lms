@@ -469,6 +469,401 @@ describe("parseOcwZip", () => {
     );
   });
 
+  test("imports structured exports from lists, content_map, and gallery videos", () => {
+    const zip = makeZip({
+      "data.json": {
+        course_title: "Hands-On Deep Learning",
+        primary_course_number: "15.773",
+        course_description: "Practical deep learning.",
+        site_url_path: "courses/15-773-hands-on-deep-learning-spring-2024",
+        image_src: "./static_resources/course.jpg",
+      },
+      "content_map.json": {
+        "note-1": "/resources/note-1/data.json",
+        "note-2": "/resources/note-2/data.json",
+        "ps-1": "/resources/ps-1/data.json",
+        "video-1": "/resources/video-1/data.json",
+      },
+      "lists/lecture-notes/data.json": {
+        title: "Lecture Notes",
+        content_type: "resource-list",
+        resources: { content: ["note-1", "note-2"] },
+      },
+      "lists/problem-sets/data.json": {
+        title: "Problem Sets",
+        content_type: "resource-list",
+        resources: { content: ["ps-1"] },
+      },
+      "video_galleries/lecture-videos/data.json": {
+        title: "Lecture Videos",
+        content: "<p>No HTML cards in the new export.</p>",
+        videos: [
+          {
+            uid: "video-1",
+            title: "1: Different Video Title",
+            learning_resource_types: ["Lecture Videos"],
+          },
+        ],
+      },
+      // Legacy pages still exist in some structured exports; lists must win.
+      "pages/assignments/data.json": {
+        title: "Assignments",
+        content: '<a href="../../resources/ps-1/index.html">Problem Set 1</a>',
+      },
+      "pages/lecture-notes/stale-session/data.json": {
+        title: "Stale Nested Page",
+        content: '<a href="../../../resources/note-1/index.html">Stale</a>',
+      },
+      "pages/schedule/data.json": {
+        title: "Schedule",
+        content: `
+          <table>
+            <thead><tr><th>SES #</th><th>Topics</th><th>Key Dates</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Topic One</td><td></td></tr>
+              <tr><td>2</td><td>Topic Two</td><td>Problem Set 1 due</td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+      "resources/note-1/data.json": {
+        title: "15.773 (S24): Lecture 01: Intro",
+        description: "First.",
+        learning_resource_types: ["Lecture Notes"],
+      },
+      "resources/note-2/data.json": {
+        title: "15.773 (S24): Lecture 02: Second",
+        description: "",
+        learning_resource_types: ["Lecture Notes"],
+      },
+      "resources/ps-1/data.json": {
+        title: "Problem Set 1",
+        description: "",
+        learning_resource_types: ["Problem Sets"],
+      },
+      "resources/video-1/data.json": {
+        title: "1: Different Video Title",
+        description: "",
+        learning_resource_types: ["Lecture Videos"],
+      },
+    });
+
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.sourceUrl).toBe(
+      "https://ocw.mit.edu/courses/15-773-hands-on-deep-learning-spring-2024",
+    );
+    expect(manifest.units).toEqual([{ title: "Topic One" }]);
+    expect(manifest.assignments.map((a) => [a.title, a.kind, a.unitIndex])).toEqual([
+      ["Lecture 1: Intro", "lecture", 0],
+      ["Lecture 2: Second", "lecture", 0],
+      ["Problem Set 1", "homework", 0],
+    ]);
+    expect(manifest.assignments[0]?.resources.map((r) => r.label)).toEqual(["Notes", "Video"]);
+    expect(manifest.assignments[0]?.description).toBe("First.");
+    expect(manifest.assignments[0]?.resources[1]?.url).toBe(
+      "https://ocw.mit.edu/courses/15-773-hands-on-deep-learning-spring-2024/resources/video-1/",
+    );
+  });
+
+  test("reads session-prose calendars from structured exports", () => {
+    const zip = makeZip({
+      "data.json": {
+        course_title: "Introduction to Phonology",
+        primary_course_number: "24.901",
+        course_description: "Phonology.",
+        site_url_path: "courses/24-901-introduction-to-phonology-spring-2026",
+      },
+      "content_map.json": {
+        "note-1": "/resources/note-1/data.json",
+        "note-2": "/resources/note-2/data.json",
+        "ps-1": "/resources/ps-1/data.json",
+      },
+      "lists/lecture-notes/data.json": {
+        title: "Lecture Notes",
+        resources: { content: ["note-1", "note-2"] },
+      },
+      "lists/problem-sets/data.json": {
+        title: "Problem Sets",
+        resources: { content: ["ps-1"] },
+      },
+      "pages/calendar/data.json": {
+        title: "Calendar",
+        content: `
+          <p>Session 1: What Phonologists Do</p>
+          <p>Session 2: Features and Processes; Problem Set 1 due</p>
+          <p>Session 3: Midterm</p>
+        `,
+      },
+      "resources/note-1/data.json": {
+        title: "24.901 Introduction to Phonology - Lecture 1",
+        learning_resource_types: ["Lecture Notes"],
+      },
+      "resources/note-2/data.json": {
+        title: "24.901 Introduction to Phonology - Lecture 2",
+        learning_resource_types: ["Lecture Notes"],
+      },
+      "resources/ps-1/data.json": {
+        title: "24.901 Introduction to Phonology - Problem Set 1",
+        learning_resource_types: ["Problem Sets"],
+      },
+    });
+
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.assignments.map((a) => a.title)).toEqual([
+      "Lecture 1",
+      "Lecture 2",
+      "24.901 Introduction to Phonology - Problem Set 1",
+    ]);
+    expect(manifest.units).toEqual([{ title: "What Phonologists Do" }]);
+    expect(manifest.assignments.map((a) => a.unitIndex)).toEqual([0, 0, 0]);
+  });
+
+  test("extracts external-link assignment cards from the assignments page", () => {
+    const zip = makeZip({
+      "data.json": {
+        course_title: "Hands-On Deep Learning",
+        primary_course_number: "15.773",
+        course_description: "Practical deep learning.",
+        site_url_path: "courses/15-773-hands-on-deep-learning-spring-2024",
+      },
+      "content_map.json": {
+        "note-1": "/resources/note-1/data.json",
+        "note-2": "/resources/note-2/data.json",
+      },
+      "lists/lecture-notes/data.json": {
+        title: "Lecture Notes",
+        resources: { content: ["note-1", "note-2"] },
+      },
+      "pages/assignments/data.json": {
+        title: "Assignments",
+        content: `
+          <h3 id="colabs">Colabs</h3>
+          <p>Colabs used in class are also linked in the lecture notes.</p>
+          <p><a href="https://colab.research.google.com/drive/abc">Colab: In-class Notebook (Lecture 01)</a></p>
+          <h3 id="homework">Homework Assignments</h3>
+          <h4 id="homework-1">Homework 1</h4>
+          <p>Complete the notebook and submit a link.</p>
+          <p><a href="https://colab.research.google.com/drive/hw1">Homework 1 Colab</a></p>
+          <p><a href="https://colab.research.google.com/drive/hw1-sol">Homework 1 Solutions</a></p>
+          <h3 id="project">Project Assignment</h3>
+          <h4 id="project-proposal">Project Proposal</h4>
+          <p>Submit a one-page proposal.</p>
+        `,
+      },
+      "pages/schedule/data.json": {
+        title: "Schedule",
+        content: `
+          <table>
+            <thead><tr><th>SES #</th><th>Topics</th><th>Key Dates</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td>Topic One</td><td>HW assignment #1 posted</td></tr>
+              <tr><td>2</td><td>Topic Two</td><td>HW assignment #1 due</td></tr>
+            </tbody>
+          </table>
+        `,
+      },
+      "resources/note-1/data.json": {
+        title: "Lecture 1: Intro",
+        learning_resource_types: ["Lecture Notes"],
+      },
+      "resources/note-2/data.json": {
+        title: "Lecture 2: Second",
+        learning_resource_types: ["Lecture Notes"],
+      },
+    });
+
+    const { manifest } = parseOcwZip(zip);
+    expect(manifest.assignments.map((a) => [a.title, a.kind, a.unitIndex])).toEqual([
+      ["Lecture 1: Intro", "lecture", 0],
+      ["Lecture 2: Second", "lecture", 0],
+      ["Homework 1", "homework", 0],
+      ["Project Proposal", "project", null],
+    ]);
+    expect(manifest.assignments[2]?.description).toBe(
+      "Complete the notebook and submit a link.",
+    );
+    expect(manifest.assignments[2]?.resources).toEqual([
+      {
+        label: "Homework 1 Colab",
+        url: "https://colab.research.google.com/drive/hw1",
+      },
+      {
+        label: "Homework 1 Solutions",
+        url: "https://colab.research.google.com/drive/hw1-sol",
+      },
+    ]);
+    expect(manifest.assignments[3]?.description).toBe("Submit a one-page proposal.");
+    expect(manifest.assignments.some((a) => a.title.includes("Colab"))).toBe(false);
+  });
+
+  test("imports nested section/session pages with parent units and page lectures", () => {
+    const zip = makeZip({
+      "data.json": {
+        course_title: "Fundamentals of Biology",
+        primary_course_number: "7.01SC",
+        course_description: "Biology basics.",
+        site_url_path: "courses/7-01sc-fundamentals-of-biology-fall-2011",
+      },
+      "pages/biochemistry/data.json": {
+        title: "Biochemistry",
+        content:
+          '<p>« | <a href="../../pages/biochemistry/types-of-organisms-cell-composition/index.html">Next</a> »</p>',
+      },
+      "pages/biochemistry/types-of-organisms-cell-composition/data.json": {
+        title: "Types of Organisms, Cell Composition",
+        description: "Cells and organisms.",
+        content: `
+          <p>« <a href="../../../pages/biochemistry/index.html">Previous</a> |
+          <a href="../../../pages/biochemistry/covalent-bonds-hydrogen-bonds/index.html">Next</a> »</p>
+          <a href="../../../resources/video-b1-a/index.html">Excerpt 1</a>
+          <a href="../../../resources/video-b1-b/index.html">Excerpt 2</a>
+          <a href="../../../resources/notes-b1/index.html">Notes</a>
+          <a href="../../../resources/ps-1/index.html">Problems</a>
+          <a href="../../../resources/ps-1-sol/index.html">Solutions</a>
+        `,
+      },
+      "pages/biochemistry/covalent-bonds-hydrogen-bonds/data.json": {
+        title: "Covalent Bonds, Hydrogen Bonds",
+        description: "Chemical bonds.",
+        content: `
+          <p>« <a href="../../../pages/biochemistry/types-of-organisms-cell-composition/index.html">Previous</a> |
+          <a href="../../../pages/molecular-biology/index.html">Next</a> »</p>
+          <a href="../../../resources/video-b2/index.html">Video</a>
+          <a href="../../../resources/tutorial-b2/index.html">Tutorial</a>
+        `,
+      },
+      "pages/molecular-biology/data.json": {
+        title: "Molecular Biology",
+        content:
+          '<p>« <a href="../../pages/biochemistry/index.html">Previous</a> | <a href="../../pages/molecular-biology/gene-regulation/index.html">Next</a> »</p>',
+      },
+      "pages/molecular-biology/gene-regulation/data.json": {
+        title: "Gene Regulation and the Lac Operon",
+        description: "How genes are regulated.",
+        content: `
+          <p>« <a href="../../../pages/molecular-biology/index.html">Previous</a> |
+          <a href="../../../pages/genetics/index.html">Next</a> »</p>
+          <a href="../../../resources/gene-regulation/index.html">Lecture</a>
+          <a href="../../../resources/tutorial-gr/index.html">Tutorial</a>
+          <a href="../../../resources/ps-3/index.html">Problems</a>
+        `,
+      },
+      "pages/genetics/data.json": {
+        title: "Genetics",
+        content:
+          '<p>« <a href="../../pages/molecular-biology/index.html">Previous</a> | <a href="../../pages/genetics/mendels-laws/index.html">Next</a> »</p>',
+      },
+      "pages/genetics/mendels-laws/data.json": {
+        title: "Mendel's Laws",
+        content: `
+          <p>« <a href="../../../pages/genetics/index.html">Previous</a> | »</p>
+          <a href="../../../resources/video-g1/index.html">Video</a>
+          <a href="../../../resources/exam-1/index.html">Exam</a>
+          <a href="../../../resources/exam-1-sol/index.html">Solutions</a>
+        `,
+      },
+      "resources/video-b1-a/data.json": {
+        title: "Types of Organisms, Excerpt 1",
+        description: "",
+        learning_resource_types: ["Lecture Videos"],
+      },
+      "resources/video-b1-b/data.json": {
+        title: "Types of Organisms, Excerpt 2",
+        description: "",
+        learning_resource_types: ["Lecture Videos"],
+      },
+      "resources/notes-b1/data.json": {
+        title: "Cell Notes",
+        description: "",
+        learning_resource_types: ["Lecture Notes"],
+      },
+      "resources/ps-1/data.json": {
+        title: "Problem Set 1",
+        description: "Problems.",
+        learning_resource_types: ["Problem Sets"],
+      },
+      "resources/ps-1-sol/data.json": {
+        title: "Problem Set 1 Solutions",
+        description: "",
+        learning_resource_types: ["Problem Sets", "Problem Set Solutions"],
+      },
+      "resources/video-b2/data.json": {
+        title: "Covalent Bonds",
+        description: "",
+        learning_resource_types: ["Lecture Videos"],
+      },
+      "resources/tutorial-b2/data.json": {
+        title: "Bond Tutorial",
+        description: "",
+        learning_resource_types: ["Tutorial Videos"],
+      },
+      "resources/gene-regulation/data.json": {
+        title: "Gene Regulation",
+        description: "Regulation video.",
+        learning_resource_types: [],
+        resourcetype: "Video",
+      },
+      "resources/tutorial-gr/data.json": {
+        title: "The lac operon",
+        description: "",
+        learning_resource_types: ["Tutorial Videos"],
+      },
+      "resources/ps-3/data.json": {
+        title: "Problem Set 3",
+        description: "",
+        learning_resource_types: ["Problem Sets"],
+      },
+      "resources/video-g1/data.json": {
+        title: "Mendel's Laws",
+        description: "",
+        learning_resource_types: ["Lecture Videos"],
+      },
+      "resources/exam-1/data.json": {
+        title: "Exam 1",
+        description: "",
+        learning_resource_types: ["Exams"],
+      },
+      "resources/exam-1-sol/data.json": {
+        title: "Exam 1 Solutions",
+        description: "",
+        learning_resource_types: ["Exams", "Exam Solutions"],
+      },
+    });
+
+    const { manifest, warnings } = parseOcwZip(zip);
+    expect(warnings).toEqual([]);
+    expect(manifest.units).toEqual([
+      { title: "Biochemistry" },
+      { title: "Molecular Biology" },
+      { title: "Genetics" },
+    ]);
+    expect(manifest.readings).toEqual([]);
+    expect(manifest.assignments.map((a) => [a.title, a.kind, a.unitIndex])).toEqual([
+      ["Types of Organisms, Cell Composition", "lecture", 0],
+      ["Problem Set 1", "homework", 0],
+      ["Problem Set 1 Solutions", "homework", 0],
+      ["Covalent Bonds, Hydrogen Bonds", "lecture", 0],
+      ["Gene Regulation and the Lac Operon", "lecture", 1],
+      ["Problem Set 3", "homework", 1],
+      ["Mendel's Laws", "lecture", 2],
+      ["Exam 1", "exam", 2],
+      ["Exam 1 Solutions", "exam", 2],
+    ]);
+    const base = "https://ocw.mit.edu/courses/7-01sc-fundamentals-of-biology-fall-2011/resources";
+    expect(manifest.assignments[0]?.description).toBe("Cells and organisms.");
+    expect(manifest.assignments[0]?.resources).toEqual([
+      { label: "Video", url: `${base}/video-b1-a/` },
+      { label: "Video", url: `${base}/video-b1-b/` },
+      { label: "Notes", url: `${base}/notes-b1/` },
+    ]);
+    expect(manifest.assignments[3]?.resources.map((r) => r.label)).toEqual(["Video", "Video"]);
+    expect(manifest.assignments[4]?.description).toBe("How genes are regulated.");
+    expect(manifest.assignments[4]?.resources).toEqual([
+      { label: "Video", url: `${base}/gene-regulation/` },
+      { label: "Video", url: `${base}/tutorial-gr/` },
+    ]);
+  });
+
   test("rejects a file that is not an OCW course ZIP", () => {
     expect(() => parseOcwZip(strToU8("not a zip"))).toThrow("Could not read that file");
     expect(() => parseOcwZip(makeZip({ "data.json": { course_title: "X" } }))).toThrow(

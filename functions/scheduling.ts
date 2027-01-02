@@ -24,6 +24,7 @@ export async function scheduleStudentReminders(
     assignment: Assignment,
     now: Date,
 ): Promise<void> {
+    if (assignment.extra) return;
     const fireTimes = computeFireTimes(assignment, now);
     if (!fireTimes.length) return;
 
@@ -69,7 +70,10 @@ export async function scheduleCourseRemindersForStudent(
     const courseAssignments = await tx
         .select()
         .from(assignments)
-        .where(eq(assignments.courseInternalId, courseInternalId));
+        .where(and(
+            eq(assignments.courseInternalId, courseInternalId),
+            eq(assignments.extra, false),
+        ));
 
     const values = courseAssignments.flatMap((assignment) =>
         computeFireTimes(assignment, now).map((fireAt) => ({

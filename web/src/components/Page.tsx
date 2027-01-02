@@ -6,6 +6,6 @@ import type { ReactNode } from "react";
 // can reach the edges of the content area.
 export function Page({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("h-full overflow-y-auto px-4 py-6 sm:px-6 lg:px-8", className)}>{children}</div>
+    <div className={cn("relative h-full overflow-y-auto overscroll-contain px-4 py-6 sm:px-6 lg:px-8", className)}>{children}</div>
   );
 }

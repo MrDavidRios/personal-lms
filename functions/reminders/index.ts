@@ -142,6 +142,7 @@ async function loadDueReminders(tx: Tx): Promise<ReminderGroup[]> {
 		.where(and(
 			eq(reminders.status, "pending"),
 			eq(assignments.hidden, false),
+			eq(assignments.extra, false),
 			lte(reminders.fireAt, new Date()),
 		))
 		.orderBy(reminders.fireAt, reminders.internalId)

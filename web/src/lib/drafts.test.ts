@@ -26,6 +26,7 @@ const saved: AssignmentDto = {
   remindAtStart: true,
   remindBefore: ["24h"],
   hidden: false,
+  extra: false,
   position: 0,
   unitId: null,
   unitIds: [],
@@ -147,6 +148,12 @@ describe("toFields", () => {
   test("sends hidden only for non-reading items", () => {
     expect(toFields({ ...toDraft(saved), kind: "lecture" as const, hidden: true }).hidden).toBe(true);
     expect(toFields({ ...toDraft(saved), kind: "reading" as const, hidden: true }).hidden).toBe(false);
+  });
+
+  test("sends extra only for non-reading items", () => {
+    expect(toDraft({ ...saved, extra: true }).extra).toBe(true);
+    expect(toFields({ ...toDraft(saved), kind: "lecture" as const, extra: true }).extra).toBe(true);
+    expect(toFields({ ...toDraft(saved), kind: "reading" as const, extra: true }).extra).toBe(false);
   });
 
   test("drops reminders that need a date the draft does not have", () => {
