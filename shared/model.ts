@@ -64,6 +64,8 @@ export type AssignmentDto = {
   remindBefore: ReminderBefore[];
   // Hidden from students; teachers still see and edit it.
   hidden: boolean;
+  // Optional item: visible to students, but excluded from progress and reminders.
+  extra: boolean;
   // Manual course order; lower values render first.
   position: number;
   unitId: string | null;

@@ -4,7 +4,7 @@ import { parseRemindBefore, type ReminderOptions } from "@shared/reminders";
 import { assignmentKindSchema, uuidListSchema, uuidSchema } from "@shared/schemas";
 
 export type AssignmentFieldUpdates = Partial<
-  Pick<NewAssignment, "title" | "kind" | "description" | "resources" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore" | "hidden" | "position">
+  Pick<NewAssignment, "title" | "kind" | "description" | "resources" | "startDate" | "dueDate" | "remindAtStart" | "remindBefore" | "hidden" | "extra" | "position">
 >;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T|$)/;
@@ -72,6 +72,7 @@ const AssignmentFieldsSchema = z.object({
   remindAtStart: z.boolean({ error: "bad remindAtStart" }).optional(),
   remindBefore: remindBeforeSchema.optional(),
   hidden: z.boolean({ error: "bad hidden" }).optional(),
+  extra: z.boolean({ error: "bad extra" }).optional(),
   position: z.number().int().min(0).optional(),
   unitId: UUID.nullable().optional(),
   unitIds: uuidListSchema.optional(),
@@ -89,6 +90,7 @@ const ASSIGNMENT_FIELD_KEYS = new Set<string>([
   "remindAtStart",
   "remindBefore",
   "hidden",
+  "extra",
   "position",
   "unitId",
   "unitIds",
@@ -126,6 +128,7 @@ export function parseFields(body: unknown): ParsedAssignmentFields | { error: st
   if (data.remindAtStart !== undefined) fields.remindAtStart = data.remindAtStart;
   if (data.remindBefore !== undefined) fields.remindBefore = data.remindBefore;
   if (data.hidden !== undefined) fields.hidden = data.hidden;
+  if (data.extra !== undefined) fields.extra = data.extra;
   if (data.position !== undefined) fields.position = data.position;
   const result: ParsedAssignmentFields = { fields };
   if (unitId !== undefined) result.unitId = unitId;

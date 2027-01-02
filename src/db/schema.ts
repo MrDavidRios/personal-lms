@@ -95,6 +95,8 @@ export const assignments = pgTable("assignments", {
         .notNull().default(sql`'{24h}'`),
     // Hidden assignments stay visible to teachers but not students.
     hidden: boolean("hidden").notNull().default(false),
+    // Extra assignments stay visible to students, but do not count toward progress.
+    extra: boolean("extra").notNull().default(false),
     // Manual course order shared by the editor and the course view.
     position: integer("position").notNull().default(0),
 }, (t) => [

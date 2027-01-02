@@ -48,6 +48,7 @@ function toPublic(
         remindAtStart: row.remindAtStart,
         remindBefore: row.remindBefore,
         hidden: row.hidden,
+        extra: row.extra,
         position: row.position,
         unitId,
         unitIds,
@@ -423,6 +424,7 @@ app.post("/courses/:courseId/assignments", async (c) => {
         fields.remindAtStart = false;
         fields.remindBefore = [];
         fields.hidden = false;
+        fields.extra = false;
     }
 
     const readingInternalIds = await resolveReadingInternalIds(course.internalId, null, readingIds);
@@ -521,6 +523,7 @@ app.patch("/assignments/:id", async (c) => {
         dbFields.remindAtStart = false;
         dbFields.remindBefore = [];
         dbFields.hidden = false;
+        dbFields.extra = false;
     } else if (unitId !== undefined) {
         if (unitId === null) {
             dbFields.unitInternalId = null;

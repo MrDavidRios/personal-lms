@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Page } from "@/components/Page";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -135,6 +136,11 @@ function AssignmentRow({
         >
           <span className="sr-only">{assignment.kind}: </span>
           {assignment.title}
+          {assignment.extra && (
+            <Badge variant="outline" className="ml-1.5 align-middle">
+              Extra
+            </Badge>
+          )}
         </h3>
         {assignment.description && (
           <p className="text-xs text-muted-foreground">{assignment.description}</p>
@@ -257,6 +263,7 @@ function ProgressSummary({
   title: string;
   items: AssignmentDto[];
 }) {
+  if (items.length === 0) return null;
   const done = doneCount(items);
   const total = items.length;
   const complete = total > 0 && done === total;
@@ -314,7 +321,7 @@ function UnitCard({
     <Card className="scroll-mt-6 gap-0 py-0">
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
         <h2 className="min-w-0 text-base font-semibold">{section.title}</h2>
-        <ProgressSummary title={section.title} items={section.assignments} />
+        <ProgressSummary title={section.title} items={progressItemsOf(section.assignments)} />
       </div>
       {list}
     </Card>
@@ -341,7 +348,7 @@ function ExamsCard({
     <Card className="gap-0 py-0">
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
         <h2 className="min-w-0 text-base font-semibold">Exams</h2>
-        <ProgressSummary title="Exams" items={exams} />
+        <ProgressSummary title="Exams" items={progressItemsOf(exams)} />
       </div>
       <AssignmentItems
         assignments={exams}
@@ -397,6 +404,9 @@ function CourseSummary({
 const doneCount = (items: AssignmentDto[]) =>
   items.filter((item) => item.state === "complete").length;
 
+// Extra items stay visible and can be completed, but never count toward progress.
+const progressItemsOf = (items: AssignmentDto[]) => items.filter((item) => !item.extra);
+
 // Read-only view for students, with per-assignment progress tracking.
 export default function CourseView({
   course,
@@ -410,8 +420,9 @@ export default function CourseView({
   // Readings are informational children: they render inside their parents and
   // never count as separate items or get their own progress checkbox.
   const items = visibleAssignments.filter((assignment) => assignment.kind !== "reading");
-  const completed = doneCount(items);
-  const percent = items.length > 0 ? Math.round((completed / items.length) * 100) : 0;
+  const progressItems = progressItemsOf(items);
+  const completed = doneCount(progressItems);
+  const percent = progressItems.length > 0 ? Math.round((completed / progressItems.length) * 100) : 0;
   const readingsById = new Map(
     visibleAssignments
       .filter((assignment) => assignment.kind === "reading")
@@ -458,15 +469,22 @@ export default function CourseView({
   // The current section is the first one with something left to do; the sidebar
   // highlights it until the student picks another section to jump to.
   const currentSectionId =
-    sections.find((section) => doneCount(section.assignments) < section.assignments.length)?.id ??
+    sections.find((section) => {
+      const sectionProgress = progressItemsOf(section.assignments);
+      return doneCount(sectionProgress) < sectionProgress.length;
+    })?.id ??
     sections[0]?.id ??
     null;
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   const activeSectionId = selectedSectionId ?? currentSectionId;
   const [tab, setTab] = useState<"units" | "exams">("units");
   const tabs = [
-    { id: "units" as const, label: "Coursework", count: sections.reduce((sum, section) => sum + section.assignments.length, 0) },
-    { id: "exams" as const, label: "Exams", count: exams.length },
+    {
+      id: "units" as const,
+      label: "Coursework",
+      count: sections.reduce((sum, section) => sum + progressItemsOf(section.assignments).length, 0),
+    },
+    { id: "exams" as const, label: "Exams", count: progressItemsOf(exams).length },
   ];
 
   function goToSection(id: string) {
@@ -477,11 +495,12 @@ export default function CourseView({
     });
   }
 
-  // First incomplete item in course order, used for the "Up next" callout.
-  const nextAssignment = [...sections.flatMap((section) => section.assignments), ...exams].find(
-    (assignment) => assignment.state !== "complete",
-  );
-  const allDone = items.length > 0 && completed === items.length;
+  // First incomplete required item in course order, used for the "Up next" callout.
+  const nextAssignment = [
+    ...sections.flatMap((section) => progressItemsOf(section.assignments)),
+    ...progressItemsOf(exams),
+  ].find((assignment) => assignment.state !== "complete");
+  const allDone = progressItems.length > 0 && completed === progressItems.length;
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
@@ -504,7 +523,7 @@ export default function CourseView({
           <div className="px-1 text-sm">
             <CourseSummary
               course={course}
-              items={items}
+              items={progressItems}
               completed={completed}
               percent={percent}
             />
@@ -520,9 +539,9 @@ export default function CourseView({
             {sections.map((section) => {
               if (!section.shortLabel) return null;
               const active = section.id === activeSectionId;
-              const done = doneCount(section.assignments);
-              const complete =
-                section.assignments.length > 0 && done === section.assignments.length;
+              const sectionProgress = progressItemsOf(section.assignments);
+              const done = doneCount(sectionProgress);
+              const complete = sectionProgress.length > 0 && done === sectionProgress.length;
               return (
                 <a
                   key={section.id}
@@ -566,7 +585,7 @@ export default function CourseView({
             <div className="lg:hidden">
               <CourseSummary
                 course={course}
-                items={items}
+                items={progressItems}
                 completed={completed}
                 percent={percent}
               />
@@ -581,7 +600,7 @@ export default function CourseView({
           {allDone && (
             <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm">
               <p className="font-medium">All caught up</p>
-              <p className="text-muted-foreground">You’ve completed every item in this course.</p>
+              <p className="text-muted-foreground">You’ve completed every required item in this course.</p>
             </div>
           )}
           {nextAssignment && (

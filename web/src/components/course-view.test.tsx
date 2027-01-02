@@ -12,6 +12,7 @@ const base = {
   remindAtStart: false,
   remindBefore: [],
   hidden: false,
+  extra: false,
   position: 0,
   unitId: null,
   unitIds: [],
@@ -189,4 +190,35 @@ test("hidden assignments are omitted from the student view", () => {
   expect(html).not.toContain("Hidden lecture");
   expect(html).not.toContain("Hidden exam");
   expect(html).toContain("0 of 1 completed");
+});
+
+test("extra assignments stay visible but do not count toward progress", () => {
+  const html = renderToStaticMarkup(
+    createElement(CourseView, {
+      course,
+      assignments: [
+        { ...lecture, id: "l1", title: "Required lecture", unitId: "t1", readingIds: [], state: "complete" },
+        {
+          ...lecture,
+          id: "l2",
+          title: "Optional lecture",
+          unitId: "t1",
+          readingIds: [],
+          extra: true,
+        },
+      ],
+      units: [{ id: "t1", title: "Unit", position: 0 }],
+      onSetProgress: () => {},
+    }),
+  );
+
+  expect(html).toContain("Required lecture");
+  expect(html).toContain("Optional lecture");
+  expect(html).toContain("Extra");
+  expect(html).toContain("1 of 1 completed");
+  expect(html).toContain("100%");
+  expect(html).toContain("1/1");
+  expect(html).toContain("All caught up");
+  expect(html).not.toContain("Up next");
+  expect(html).toContain("Mark “Optional lecture” as complete");
 });

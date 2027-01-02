@@ -35,6 +35,12 @@ describe("parseFields", () => {
     expect(parseFields({ position: 1.5 })).toEqual({ error: "bad position" });
   });
 
+  test("accepts a boolean extra flag and rejects other values", () => {
+    expect(parseFields({ extra: true })).toEqual({ fields: { extra: true } });
+    expect(parseFields({ extra: false })).toEqual({ fields: { extra: false } });
+    expect(parseFields({ extra: "yes" })).toEqual({ error: "bad extra" });
+  });
+
   test("rejects malformed unit and reading ids", () => {
     expect(parseFields({ unitId: "nope" })).toEqual({ error: "bad unitId" });
     expect(parseFields({ readingIds: ["nope"] })).toEqual({ error: "bad readingIds" });

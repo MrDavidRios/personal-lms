@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Eye, EyeOff, Link2, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Eye, EyeOff, Link2, MoreHorizontal, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { memo } from "react";
 import { format } from "date-fns";
 import { DropdownMenu } from "radix-ui";
@@ -301,8 +301,14 @@ function AssignmentCard({
       }
       toggleLabel={`${open ? "Collapse" : "Expand"} ${draft.title.trim() || untitled}`}
       meta={
-        status || (draft.hidden && draft.kind !== "reading") ? (
+        status ||
+        (draft.kind !== "reading" && (draft.hidden || draft.extra)) ? (
           <>
+            {draft.extra && draft.kind !== "reading" && (
+              <Badge variant="outline" title="Visible to students, but not counted toward progress">
+                Extra
+              </Badge>
+            )}
             {draft.hidden && draft.kind !== "reading" && (
               <Tooltip content="Hidden from students">
                 <span className="pointer-events-auto inline-flex text-muted-foreground">
@@ -406,6 +412,13 @@ function AssignmentCard({
                         <EyeOff aria-hidden="true" className="size-4" />
                       )}
                       {draft.hidden ? "Show to students" : "Hide from students"}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onSelect={() => set("extra", !draft.extra)}
+                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none select-none focus:bg-accent focus:text-accent-foreground"
+                    >
+                      <Sparkles aria-hidden="true" className="size-4" />
+                      {draft.extra ? "Mark as required" : "Mark as extra"}
                     </DropdownMenu.Item>
                     <div className="-mx-1 my-1 h-px bg-border" aria-hidden="true" />
                   </>
